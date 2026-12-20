@@ -35,6 +35,7 @@ const STORAGE_KEYS = {
   household: 'impots_fr_household_v1',
   checklist: 'impots_fr_checklist_v1',
   theme: 'impots_fr_theme_v1',
+  customRules: 'impots_fr_custom_rules_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -96,12 +97,23 @@ export const App: React.FC = () => {
     setLoadingUpdates(true);
     try {
       const res = await fetch(`/api/gov-updates${force ? '?refresh=true' : ''}`);
-      if (res.ok) {
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
         const data = (await res.json()) as GovUpdatesResponse;
+        setGovUpdates(data);
+        return;
+      }
+    } catch {
+      // Mode statique (GitHub Pages)
+    }
+
+    try {
+      const staticRes = await fetch(`./gov-updates.json?t=${Date.now()}`);
+      if (staticRes.ok) {
+        const data = (await staticRes.json()) as GovUpdatesResponse;
         setGovUpdates(data);
       }
     } catch {
-      // Silencieux si backend indisponible
+      // Silencieux
     } finally {
       setLoadingUpdates(false);
     }
@@ -111,13 +123,19 @@ export const App: React.FC = () => {
     void (async () => {
       try {
         const res = await fetch('/api/fiscal-rules');
-        if (res.ok) {
+        if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
           const data = (await res.json()) as { rules: FiscalRules; isCustom: boolean };
           setBaseFiscalRules(data.rules);
           setIsCustomRules(data.isCustom);
+          return;
         }
       } catch {
-        // Fallback officiel embarqué
+        // Fallback localStorage / officiel embarqué
+      }
+      const savedCustom = readStorage<FiscalRules | null>(STORAGE_KEYS.customRules, null);
+      if (savedCustom && Array.isArray(savedCustom.brackets)) {
+        setBaseFiscalRules(savedCustom);
+        setIsCustomRules(true);
       }
     })();
     void loadGovUpdates(false);
@@ -164,30 +182,41 @@ export const App: React.FC = () => {
   }
 
   async function handleSaveCustomRules(rules: FiscalRules) {
-    const res = await fetch('/api/fiscal-rules', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rules),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Échec de l’enregistrement.');
+    try {
+      const res = await fetch('/api/fiscal-rules', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(rules),
+      });
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+        const data = (await res.json()) as { rules: FiscalRules; isCustom: boolean };
+        setBaseFiscalRules(data.rules);
+        setIsCustomRules(data.isCustom);
+        return;
+      }
+    } catch {
+      // Fallback navigateur (GitHub Pages)
     }
-    const data = (await res.json()) as { rules: FiscalRules; isCustom: boolean };
-    setBaseFiscalRules(data.rules);
-    setIsCustomRules(data.isCustom);
+    localStorage.setItem(STORAGE_KEYS.customRules, JSON.stringify(rules));
+    setBaseFiscalRules(rules);
+    setIsCustomRules(true);
   }
 
   async function handleResetRules() {
-    const res = await fetch('/api/fiscal-rules', { method: 'DELETE' });
-    if (res.ok) {
-      const data = (await res.json()) as { rules: FiscalRules; isCustom: boolean };
-      setBaseFiscalRules(data.rules);
-      setIsCustomRules(data.isCustom);
-    } else {
-      setBaseFiscalRules(OFFICIAL_FISCAL_RULES_2026);
-      setIsCustomRules(false);
+    try {
+      const res = await fetch('/api/fiscal-rules', { method: 'DELETE' });
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+        const data = (await res.json()) as { rules: FiscalRules; isCustom: boolean };
+        setBaseFiscalRules(data.rules);
+        setIsCustomRules(data.isCustom);
+        return;
+      }
+    } catch {
+      // Fallback navigateur
     }
+    localStorage.removeItem(STORAGE_KEYS.customRules);
+    setBaseFiscalRules(OFFICIAL_FISCAL_RULES_2026);
+    setIsCustomRules(false);
   }
 
   const taxNewsCount =

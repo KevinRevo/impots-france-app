@@ -1,0 +1,316 @@
+{
+  "fetchedAt": "2026-12-20T16:08:41.565Z",
+  "liveSourcesOk": [
+    "service-public.gouv.fr",
+    "economie.gouv.fr"
+  ],
+  "liveSourcesFailed": [],
+  "items": [
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly9lbnRy",
+      "title": "Bulletins de paie : changements à anticiper au 1er janvier 2027",
+      "link": "https://entreprendre.service-public.gouv.fr/actualites/A19192?xtor=RSS-111",
+      "publishedAt": "2026-12-17T23:00:00.000Z",
+      "summary": "De nouvelles obligations s’imposent aux entreprises pour l’établissement des bulletins de paie dès le 1 er janvier 2027. Service Public Entreprendre fait le point.",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "Salaires & Frais"
+      ]
+    },
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Parcoursup 2027 : ouverture de la carte des formations",
+      "link": "https://www.service-public.gouv.fr/particuliers/actualites/A17923?xtor=RSS-111",
+      "publishedAt": "2026-12-16T23:00:00.000Z",
+      "summary": "La carte des formations disponibles en 2027 est désormais publiée. Retrouvez le calendrier Parcoursup.",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Mon Master 2027 : découvrez le calendrier des candidatures et des admissions",
+      "link": "https://www.service-public.gouv.fr/particuliers/actualites/A17987?xtor=RSS-111",
+      "publishedAt": "2026-12-16T23:00:00.000Z",
+      "summary": "Vous souhaitez vous inscrire en première année de master à la rentrée prochaine ? La plateforme Mon Master a publié le calendrier de la procédure d'admission pour l'année universitaire 2027-2028. Service Public vous présente les principales dates à retenir.",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Un garagiste est-il responsable de la défaillance d’une pièce défectueuse ?",
+      "link": "https://www.service-public.gouv.fr/particuliers/actualites/A19193?xtor=RSS-111",
+      "publishedAt": "2026-12-16T23:00:00.000Z",
+      "summary": "Un couple a acheté un véhicule neuf auprès d’un garagiste. Après le remplacement de la boîte de vitesses par ce dernier, quelques années plus tard, des anomalies d’accélération surviennent. La responsabilité du garagiste est-elle engagée ?",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Quelles sont les dates des soldes d'hiver 2027 ?",
+      "link": "https://www.service-public.gouv.fr/particuliers/actualites/A17952?xtor=RSS-111",
+      "publishedAt": "2026-12-15T23:00:00.000Z",
+      "summary": "Retrouvez le calendrier des soldes d'hiver 2027 selon votre lieu de résidence.",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Dossier médical partagé : quelles nouveautés depuis le 11 décembre 2026 ?",
+      "link": "https://www.service-public.gouv.fr/particuliers/actualites/A19183?xtor=RSS-111",
+      "publishedAt": "2026-12-15T23:00:00.000Z",
+      "summary": "Depuis le 11 décembre 2026, de nouvelles dispositions s'appliquent au dossier médical partagé (DMP). Elles concernent l'accès des médecins du travail aux données de santé, la confidentialité de certaines informations médicales et la transmission des documents à la sortie d'un établissement de santé. Service Public vous",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "Crédits & Réductions"
+      ]
+    },
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Pensions alimentaires : la réglementation sur le remboursement des impayés évolue",
+      "link": "https://www.service-public.gouv.fr/particuliers/actualites/A19191?xtor=RSS-111",
+      "publishedAt": "2026-12-15T23:00:00.000Z",
+      "summary": "En cas de non-versement d’une pension alimentaire, une procédure de recouvrement des impayés peut être mise en place, notamment par un service géré par la Caf et la MSA. Un décret du 8 décembre 2026 a allongé la durée possible de remboursement des pensions alimentaires impayées, qui sont recouvrées dans ce cadre.",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Ce qui change en janvier 2027",
+      "link": "https://www.service-public.gouv.fr/particuliers/actualites/A18706?xtor=RSS-111",
+      "publishedAt": "2026-12-15T23:00:00.000Z",
+      "summary": "Finances, logement, transports, prestations sociales, etc. Service Public fait le point sur les nouveautés qui interviennent au mois de janvier.",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Le thermostat devient obligatoire pour les nouvelles constructions à partir de 2027",
+      "link": "https://www.service-public.gouv.fr/particuliers/actualites/A18805?xtor=RSS-111",
+      "publishedAt": "2026-12-14T23:00:00.000Z",
+      "summary": "Un thermostat vous permet de fixer la température idéale de chaque pièce de votre habitation. Un décret paru en 2023 avait établi l’obligation d’installer ce type de dispositif sur les systèmes de chauffage de tous les logements à compter du 1 er janvier 2027. Finalement, seuls les bâtiments neufs devront être équipés ",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "service-public.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Prime de Noël 2026 : quel montant et quelle date de versement ?",
+      "link": "https://www.service-public.gouv.fr/particuliers/actualites/A14502?xtor=RSS-111",
+      "publishedAt": "2026-12-14T23:00:00.000Z",
+      "summary": "La prime de Noël est une aide exceptionnelle attribuée à certains bénéficiaires de minima sociaux (revenu de solidarité active, allocation de solidarité spécifique, allocation équivalent retraite). Cette année, elle est versée à ces foyers modestes à partir du 15 décembre.",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "Fiscalité"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Réunion annuelle des correspondants ministériels : l’Agent Judiciaire de l’État (AJE) au cœur de l’interministériel et de la défense des intérêts de l’État",
+      "link": "https://www.economie.gouv.fr/daj/reunion-annuelle-des-correspondants-ministeriels-lagent-judiciaire-de-letat-aje-au-coeur-de-linterministeriel-et-de-la-defense-des-interets-de",
+      "publishedAt": "2026-12-07T14:06:52.000Z",
+      "summary": "Le 6 novembre 2026 avait lieu la réunion annuelle des correspondants ministériels de l’AJE. Réunissant 26 correspondants de neuf ministères, ce temps fort, riche en échanges, témoigne de l’étroite collaboration entre l’AJE et ses correspondants.",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Commande publique : les seuils européens de procédure formalisée pour les marchés de défense et de sécurité changent au 1er janvier 2027",
+      "link": "https://www.economie.gouv.fr/daj/commande-publique-les-seuils-europeens-de-procedure-formalisee-pour-les-marches-de-defense-et-de-securite-changent-au-1er-janvier-2027",
+      "publishedAt": "2026-12-07T08:43:19.000Z",
+      "summary": "La directive (UE) 2026/2383 du 21 octobre 2026 modifiant les directives 2009/43/CE et 2009/81/CE en ce qui concerne la simplification des transferts intra-UE de produits liés à la défense et la simplification des marchés publics dans les domaines de la sécurité et de la défense a été publiée au Journal officiel de l’Un",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Directive européenne sur les travailleurs de plateformes : les propositions de la mission pour sa transposition en droit français",
+      "link": "https://www.economie.gouv.fr/daj/directive-europeenne-sur-les-travailleurs-de-plateformes-les-propositions-de-la-mission-pour-sa-transposition-en-droit-francais",
+      "publishedAt": "2026-12-04T14:34:25.000Z",
+      "summary": "Dans la perspective de l'échéance de transposition fixée au 2 décembre 2026, une mission interministérielle a remis, le 2 novembre, un rapport formulant 30 recommandations pour adapter le cadre juridique français. Celles-ci portent notamment sur les droits sociaux des travailleurs, la transparence des systèmes algorith",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Marchés publics : le Conseil d’État exclut la qualification de marché public pour un appel à projets d’innovation financé par une subvention",
+      "link": "https://www.economie.gouv.fr/daj/marches-publics-le-conseil-detat-exclut-la-qualification-de-marche-public-pour-un-appel-projets-dinnovation-finance-par-une-subvention",
+      "publishedAt": "2026-12-04T14:07:19.000Z",
+      "summary": "Dans une décision du 29 octobre 2026, le Conseil d’État a estimé qu’un appel à projets d’innovation relève du régime des subventions et non de la commande publique dès lors que les candidats définissent eux-mêmes leurs projets sans répondre à un besoin propre de l’administration.",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Marchés publics : le Conseil d’État juge que des simulations tarifaires non étayées ne suffisent pas à justifier le rejet d’une offre anormalement basse",
+      "link": "https://www.economie.gouv.fr/daj/marches-publics-le-conseil-detat-juge-que-des-simulations-tarifaires-non-etayees-ne-suffisent-pas-justifier-le-rejet-dune-offre-anormalement",
+      "publishedAt": "2026-12-04T13:45:50.000Z",
+      "summary": "Dans une décision du 9 octobre 2026, le Conseil d’État a considéré que la seule comparaison arithmétique issue de détails quantitatifs estimatifs masqués dont les bases de calcul ne sont pas démontrées ne permet pas d’écarter une offre comme anormalement basse face aux justifications précises et vérifiables apportées p",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "PAS",
+        "Crédits & Réductions"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Par deux décisions du 29 octobre 2026, le Conseil d’Etat précise l’office de la Haute autorité pour la transparence de la vie publique (HATVP) en matière de conflits d’intérêt",
+      "link": "https://www.economie.gouv.fr/daj/par-deux-decisions-du-29-octobre-2026-le-conseil-detat-precise-loffice-de-la-haute-autorite-pour-la-transparence-de-la-vie-publique-hatvp-en",
+      "publishedAt": "2026-12-04T09:16:22.000Z",
+      "summary": "Dans le cadre de deux recours contre trois délibérations de la Haute autorité pour la transparence de la vie publique (HATVP), l’assemblée du contentieux du Conseil d’État s’est, pour la première fois, prononcée sur le contrôle d’une déclaration d’intérêts d’un ministre et a précisé les règles de contrôle des projets d",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "Déclaration 2042"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Mise à jour du guide des marchés publics d’assurance des collectivités territoriales et de leurs groupements",
+      "link": "https://www.economie.gouv.fr/daj/mise-jour-du-guide-des-marches-publics-dassurance-des-collectivites-territoriales-et-de-leurs-groupements",
+      "publishedAt": "2026-11-17T15:39:17.000Z",
+      "summary": "Destiné aux collectivités territoriales et aux professionnels de l’assurance, le guide des marchés publics d’assurance des collectivités territoriales et de leurs groupements vient d’être actualisé. Cette nouvelle édition intègre les évolutions réglementaires récentes, enrichit les conseils pratiques et s’accompagne de",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "La DAJ publie son rapport d’activité 2025",
+      "link": "https://www.economie.gouv.fr/daj/la-daj-publie-son-rapport-dactivite-2025",
+      "publishedAt": "2026-11-17T15:36:38.000Z",
+      "summary": "Dans un contexte géopolitique marqué par de profondes recompositions, la souveraineté économique s'est imposée comme un fil conducteur de l'action de la DAJ en 2025. Son rapport d'activité revient sur les temps forts d'une année de mobilisation au service des politiques économiques de l'État, de la protection de ses in",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "Publication du premier volet du guide pratique des achats d’IA : un outil pratique pour les acheteurs",
+      "link": "https://www.economie.gouv.fr/daj/publication-du-premier-volet-du-guide-pratique-des-achats-dia-un-outil-pratique-pour-les-acheteurs",
+      "publishedAt": "2026-11-03T14:19:17.000Z",
+      "summary": "Comment préparer l’achat d’une solution d’IA adaptée aux besoins de son administration ? Élaboré sous l’égide du Conseil national de la commande publique (CNCP), le premier volet du guide pratique des achats d’IA s’inscrit dans une logique d’acculturation des acheteurs à l’écosystème IA et fournit des outils pratiques ",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "economie.gouv.fr-aHR0cHM6Ly93d3cu",
+      "title": "La réforme du crédit à la consommation entre en vigueur le 20 novembre 2026",
+      "link": "https://www.economie.gouv.fr/daj/la-reforme-du-credit-la-consommation-entre-en-vigueur-le-20-novembre-2026",
+      "publishedAt": "2026-10-29T14:51:08.000Z",
+      "summary": "Le 20 novembre prochain, les mesures de transposition de la deuxième directive relative aux contrats de crédit aux consommateurs s’appliqueront au sein de l’Union européenne. Prêteurs et commerçants vont devoir s’adapter à ce nouveau cadre juridique qui protège davantage les consommateurs les plus fragiles.",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": false,
+      "tags": [
+        "Actualité officielle"
+      ]
+    },
+    {
+      "id": "official-lf2026-abattement10",
+      "title": "Abattement forfaitaire de 10 % : plancher à 509 € et plafond à 14 555 € pour les salariés",
+      "link": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1989",
+      "publishedAt": "2026-03-01T08:00:00.000Z",
+      "summary": "Les salariés bénéficient automatiquement de la déduction de 10 % (509 € min / 14 555 € max) sauf option pour les frais réels (case 1AK / 1BK). L’abattement de 10 % des retraités est maintenu.",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "Frais professionnels",
+        "10 % / Frais réels"
+      ]
+    },
+    {
+      "id": "official-lf2026-cdhr",
+      "title": "Reconduction de la Contribution Différentielle sur les Hauts Revenus (CDHR)",
+      "link": "https://www.economie.gouv.fr/particuliers",
+      "publishedAt": "2026-02-20T11:00:00.000Z",
+      "summary": "Les foyers dont le RFR dépasse 250 000 € (célibataire) ou 500 000 € (couple) restent soumis à un taux minimal d’imposition de 20 %.",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "Hauts revenus",
+        "CDHR"
+      ]
+    },
+    {
+      "id": "official-lf2026-coluche",
+      "title": "Dons « Coluche » (case 7UD) : plafond de réduction à 75 % porté à 2 000 €",
+      "link": "https://www.economie.gouv.fr/particuliers/impot-sur-le-revenu",
+      "publishedAt": "2026-02-18T10:00:00.000Z",
+      "summary": "La loi de finances 2026 double le plafond des dons aux organismes venant en aide aux personnes en difficulté (75 % jusqu’à 2 000 €, puis 66 % au-delà).",
+      "source": "economie.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "Réduction d’impôt",
+        "Case 7UD"
+      ]
+    },
+    {
+      "id": "official-lf2026-bareme",
+      "title": "Loi de Finances 2026 : revalorisation de +0,9 % du barème de l’impôt sur le revenu",
+      "link": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1419",
+      "publishedAt": "2026-02-15T09:00:00.000Z",
+      "summary": "Les tranches du barème progressif sont relevées de 0,9 % (11 600 €, 29 579 €, 84 577 €, 181 917 €), ainsi que les plafonds du quotient familial (1 807 € par demi-part) et de la décote.",
+      "source": "service-public.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "Barème 2026",
+        "Loi de Finances"
+      ]
+    },
+    {
+      "id": "official-lf2026-pas-couple",
+      "title": "Prélèvement à la source : taux individualisé par défaut pour les couples mariés ou pacsés",
+      "link": "https://www.impots.gouv.fr/particulier/le-prelevement-la-source",
+      "publishedAt": "2026-01-10T08:30:00.000Z",
+      "summary": "Le taux individualisé s’applique par défaut aux couples afin de mieux répartir le prélèvement selon les revenus de chaque conjoint. L’option pour le taux du foyer reste accessible sur impots.gouv.fr.",
+      "source": "impots.gouv.fr",
+      "isTaxRelevant": true,
+      "tags": [
+        "Prélèvement à la source",
+        "Couples"
+      ]
+    }
+  ]
+}

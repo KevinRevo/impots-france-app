@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { PayslipEntry } from '../../shared/taxEngine';
 import { formatEurExact, MONTH_LABELS_FR } from '../utils/format';
+import { parsePayslipPdfInBrowser } from '../utils/clientPdfParser';
 
 interface PayslipManagerProps {
   payslips: PayslipEntry[];
@@ -69,34 +70,40 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
     setUploadError(null);
     setIsUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('declarant', String(uploadDeclarant));
-      for (const file of pdfs) {
-        formData.append('files', file);
+      let results: {
+        entry: PayslipEntry;
+        confidence: 'high' | 'medium' | 'low';
+        warnings: string[];
+        detectedFields: string[];
+      }[];
+
+      // Essayer d'abord l'API locale si active, sinon analyse 100 % navigateur (GitHub Pages)
+      try {
+        const formData = new FormData();
+        formData.append('declarant', String(uploadDeclarant));
+        for (const file of pdfs) {
+          formData.append('files', file);
+        }
+
+        const res = await fetch('/api/payslips/parse', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!res.ok) {
+          throw new Error(`API unavailable (${res.status})`);
+        }
+        const data = (await res.json()) as { results: typeof results };
+        results = data.results;
+      } catch {
+        results = await Promise.all(
+          pdfs.map((file) => parsePayslipPdfInBrowser(file, uploadDeclarant))
+        );
       }
 
-      const res = await fetch('/api/payslips/parse', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody.error || `Erreur serveur (${res.status})`);
-      }
-
-      const data = (await res.json()) as {
-        results: {
-          entry: PayslipEntry;
-          confidence: 'high' | 'medium' | 'low';
-          warnings: string[];
-          detectedFields: string[];
-        }[];
-      };
-
-      onAddPayslips(data.results.map((r) => r.entry));
+      onAddPayslips(results.map((r) => r.entry));
       setFeedbacks(
-        data.results.map((r) => ({
+        results.map((r) => ({
           fileName: r.entry.fileName ?? r.entry.label,
           confidence: r.confidence,
           warnings: r.warnings,
