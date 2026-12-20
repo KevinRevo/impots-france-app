@@ -1,0 +1,280 @@
+import React, { useState } from 'react';
+import {
+  Calendar,
+  Check,
+  ClipboardCheck,
+  Copy,
+  Download,
+  ExternalLink,
+  Printer,
+} from 'lucide-react';
+import type { TaxCalculationResult } from '../../shared/taxEngine';
+import { formatEur } from '../utils/format';
+
+interface DeclarationAssistantProps {
+  result: TaxCalculationResult;
+  checkedSteps: Record<string, boolean>;
+  onToggleStep: (id: string) => void;
+  onExportJson: () => void;
+}
+
+export const DeclarationAssistant: React.FC<DeclarationAssistantProps> = ({
+  result,
+  checkedSteps,
+  onToggleStep,
+  onExportJson,
+}) => {
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  function copyValue(code: string, value: number | string) {
+    navigator.clipboard?.writeText(String(value));
+    setCopiedCode(code);
+    setTimeout(() => setCopiedCode(null), 1800);
+  }
+
+  const checklist = [
+    {
+      id: 'check-1aj',
+      title: 'Comparer la case 1AJ pré-remplie avec le cumul « Net imposable » de décembre',
+      detail: `Votre total calculé est de ${formatEur(result.declarant1.annualNetImposable)}. En cas d’écart avec impots.gouv.fr, vérifiez les indemnités journalières (CPAM) ou primes exceptionnelles.`,
+    },
+    {
+      id: 'check-pas',
+      title: 'Vérifier la retenue à la source déjà prélevée (case 8HV / 8IV)',
+      detail: `Total PAS détecté sur vos fiches : ${formatEur(result.totalPasAlreadyPaid)}. Cette somme est automatiquement déduite de votre impôt final.`,
+    },
+    {
+      id: 'check-frais',
+      title:
+        result.declarant1.recommendedBestMode === 'reels'
+          ? 'Opter pour les frais réels (case 1AK) plutôt que l’abattement de 10 %'
+          : 'Conserver l’abattement forfaitaire de 10 % (automatique)',
+      detail:
+        result.declarant1.recommendedBestMode === 'reels'
+          ? `Les frais réels (${formatEur(result.declarant1.realExpensesAmount)}) dépassent l’abattement de 10 % (${formatEur(result.declarant1.abattement10Amount)}). Renseignez la case 1AK et joignez/conservez le détail.`
+          : `L’abattement de 10 % (${formatEur(result.declarant1.abattement10Amount)}) reste plus avantageux que vos frais réels saisis (${formatEur(result.declarant1.realExpensesAmount)}).`,
+    },
+    {
+      id: 'check-rici',
+      title: 'Déclarer vos réductions et crédits d’impôt (formulaire 2042 RICI)',
+      detail:
+        'Dons (7UD / 7UF), emploi à domicile (7DB + détail BDA/BDC), garde d’enfants < 6 ans (7GA), frais de scolarité (7EA/7EC/7EF). Gardez vos reçus fiscaux 3 ans.',
+    },
+    {
+      id: 'check-taux-pas',
+      title: 'Ajuster votre taux de prélèvement à la source après déclaration',
+      detail: `Votre taux PAS idéal estimé est de ${result.recommendedPasRate} %. Si votre solde à payer est élevé, actualisez votre taux dans « Gérer mon prélèvement à la source » sur impots.gouv.fr.`,
+    },
+    {
+      id: 'check-biens',
+      title: 'Vérifier la rubrique « Gérer mes biens immobiliers » (si propriétaire)',
+      detail:
+        'Obligatoire uniquement en cas de changement d’occupation (locataire, résidence secondaire, vacance) afin d’éviter une taxe d’habitation par erreur.',
+    },
+  ];
+
+  const completedCount = checklist.filter((c) => checkedSteps[c.id]).length;
+
+  return (
+    <div className="stack">
+      {/* Barre d'actions */}
+      <section className="card">
+        <div className="card-header" style={{ marginBottom: 0 }}>
+          <div>
+            <h2 className="card-title">
+              <ClipboardCheck size={18} /> Assistant pas-à-pas à la déclaration 2042
+            </h2>
+            <p className="card-subtitle">
+              Récapitulatif exact des cases officielles à vérifier ou remplir sur{' '}
+              <a
+                href="https://www.impots.gouv.fr/accueil"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                impots.gouv.fr <ExternalLink size={12} style={{ verticalAlign: 'middle' }} />
+              </a>
+              .
+            </p>
+          </div>
+          <div className="no-print" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-sm" onClick={onExportJson}>
+              <Download size={15} /> Exporter JSON
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()}>
+              <Printer size={15} /> Imprimer / PDF
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Tableau des cases 2042 */}
+      <section className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">Vos cases officielles 2042 pré-calculées</h2>
+            <p className="card-subtitle">
+              Cliquez sur « Copier » pour reporter un montant sans erreur dans votre espace
+              Particulier impots.gouv.fr.
+            </p>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Case</th>
+                <th>Rubrique</th>
+                <th>Libellé &amp; conseil</th>
+                <th className="num">Montant / Action</th>
+                <th className="no-print">Copier</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.declarationBoxes.map((box) => (
+                <tr key={`${box.code}-${box.label}`}>
+                  <td>
+                    <span className="box-code">{box.code}</span>
+                  </td>
+                  <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    {box.section}
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 700 }}>{box.label}</div>
+                    <div style={{ fontSize: '0.79rem', color: 'var(--text-muted)' }}>
+                      {box.note}
+                    </div>
+                  </td>
+                  <td className="num" style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
+                    {typeof box.value === 'number' ? formatEur(box.value) : box.value}
+                  </td>
+                  <td className="no-print">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => copyValue(box.code, box.value)}
+                    >
+                      {copiedCode === box.code ? (
+                        <>
+                          <Check size={14} /> Copié
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={14} /> Copier
+                        </>
+                      )}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Checklist + Calendrier */}
+      <div className="grid-2">
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">
+                Checklist personnalisée ({completedCount}/{checklist.length})
+              </h2>
+              <p className="card-subtitle">
+                Cochez chaque étape au fur et à mesure de votre déclaration en ligne.
+              </p>
+            </div>
+          </div>
+
+          <div className="stack" style={{ gap: '0.65rem' }}>
+            {checklist.map((item) => {
+              const done = Boolean(checkedSteps[item.id]);
+              return (
+                <label
+                  key={item.id}
+                  className={`checklist-item ${done ? 'done' : ''}`}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={done}
+                    onChange={() => onToggleStep(item.id)}
+                    style={{ marginTop: 3, width: 18, height: 18, accentColor: 'var(--primary)' }}
+                  />
+                  <div>
+                    <div className="checklist-title" style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                      {item.title}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                      {item.detail}
+                    </div>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">
+                <Calendar size={18} /> Calendrier légal de la déclaration
+              </h2>
+              <p className="card-subtitle">
+                Repères annuels officiels de la DGFiP (dates exactes confirmées chaque printemps
+                dans l’onglet « Nouveautés Gouvernement »).
+              </p>
+            </div>
+          </div>
+
+          <div className="stack" style={{ gap: '0.75rem' }}>
+            <div className="news-card">
+              <div className="news-meta">
+                <span className="pill">Mi-avril N+1</span>
+              </div>
+              <h3 className="news-title">Ouverture du service de déclaration en ligne</h3>
+              <p className="news-summary">
+                Accès au formulaire 2042 pré-rempli sur impots.gouv.fr (déclaration automatique
+                possible si aucun changement ni crédit d’impôt à ajouter).
+              </p>
+            </div>
+
+            <div className="news-card">
+              <div className="news-meta">
+                <span className="pill">Fin mai – Début juin N+1</span>
+              </div>
+              <h3 className="news-title">Dates limites par zone de département</h3>
+              <p className="news-summary">
+                Zone 1 (dép. 01 à 19 &amp; non-résidents) : fin mai • Zone 2 (dép. 20 à 54) : fin
+                mai / début juin • Zone 3 (dép. 55 à 976) : début juin.
+              </p>
+            </div>
+
+            <div className="news-card">
+              <div className="news-meta">
+                <span className="pill pill-success">Fin juillet – Août N+1</span>
+              </div>
+              <h3 className="news-title">Avis d’imposition &amp; remboursements</h3>
+              <p className="news-summary">
+                Mise à disposition de l’avis définitif et virement automatique des trop-perçus ou
+                crédits d’impôt par la DGFiP.
+              </p>
+            </div>
+
+            <div className="news-card">
+              <div className="news-meta">
+                <span className="pill pill-warning">Septembre – Décembre N+1</span>
+              </div>
+              <h3 className="news-title">Prélèvement du solde &amp; nouveau taux PAS</h3>
+              <p className="news-summary">
+                Application du nouveau taux PAS dès septembre. Solde ≤ 300 € prélevé en 1 fois
+                fin septembre ; solde &gt; 300 € étalé en 4 mensualités (septembre à décembre).
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
