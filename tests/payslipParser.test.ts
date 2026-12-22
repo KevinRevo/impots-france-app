@@ -84,6 +84,34 @@ describe('Parseur de fiches de paie françaises (multi-logiciels)', () => {
     expect(parsed.entry.pasRate).toBe(9);
     expect(parsed.entry.pasWithheld).toBe(304.2); // Estimé automatiquement via taux × net imposable
   });
+
+  it('extrait le NET FISCAL et le PAS sur un bulletin ADP à colonnes séparées sans virgule (sans confondre avec le Montant Net Social)', () => {
+    const adpSplitText = `
+      BULLETIN DE PAIE
+      DATE DE PAIEMENT : 30 AVRIL 2026
+      PERIODE D'EMPLOI DU : 01 AVRIL 2026
+      AU : 30 AVRIL 2026
+      DU 01-03-2026 AU 31-03-2026
+      MONTANT NET SOCIAL 3180 97
+      NET A PAYER AVANT IMPOT SUR LE REVENU 3072 07
+      PRELEVEMENT A LA SOURCE 341 21 5236 31
+      TOTAL VERSE EMPLOYEUR 6948 56 99816 91
+      NET FISCAL 3312 72 50838 04
+    `;
+
+    const parsed = parseFrenchPayslipText(adpSplitText, {
+      declarant: 1,
+      fileName: 'Payslip_2026-04-29.pdf',
+    });
+
+    expect(parsed.confidence).toBe('high');
+    expect(parsed.entry.month).toBe(4);
+    expect(parsed.entry.year).toBe(2026);
+    expect(parsed.entry.netImposable).toBe(3312.72);
+    expect(parsed.entry.cumulNetImposable).toBe(50838.04);
+    expect(parsed.entry.pasWithheld).toBe(341.21);
+    expect(parsed.entry.cumulPasWithheld).toBe(5236.31);
+  });
 });
 
 describe('Parseur d’avis d’impôt sur le revenu (PDF DGFiP)', () => {

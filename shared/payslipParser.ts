@@ -75,21 +75,65 @@ export function parseFrenchNumber(raw: string): number | null {
 }
 
 function extractAmountsFromLine(line: string): number[] {
-  const regex = /-?(?:\d{1,3}(?:[\s\u00A0\u202F]\d{3})+|\d+)[,.]\d{2}/g;
-  const matches = line.match(regex) ?? [];
-  const results: number[] = [];
-  for (const m of matches) {
-    const val = parseFrenchNumber(m);
-    if (val !== null) results.push(val);
+  // 1. Format décimal classique avec virgule ou point (ex: "3 245,67", "341,21-")
+  const standardRegex = /-?(?:\d{1,3}(?:[\s\u00A0\u202F]\d{3})+|\d+)[,.]\d{2}-?/g;
+  const standardMatches = line.match(standardRegex) ?? [];
+  if (standardMatches.length > 0) {
+    const results: number[] = [];
+    for (const m of standardMatches) {
+      const isTrailingNeg = m.endsWith('-');
+      const val = parseFrenchNumber(isTrailingNeg ? `-${m.slice(0, -1)}` : m);
+      if (val !== null) results.push(val);
+    }
+    return results;
   }
-  return results;
+
+  // 2. Format à colonnes séparées euros / centimes sans virgule (ex: ADP "3312 72  50838 04" ou "341 21  5236 31")
+  // Les milliers français ont toujours 3 chiffres ; une paire "entier + espace + 2 chiffres" représente des euros et centimes.
+  const splitColRegex = /(?<!\d)(-?\d{1,7})[\s\u00A0\u202F]+(\d{2})(-?)(?!\d)/g;
+  const splitResults: number[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = splitColRegex.exec(line)) !== null) {
+    const euros = match[1];
+    const cents = match[2];
+    const trailingNeg = match[3] === '-';
+    const combined = `${trailingNeg && !euros.startsWith('-') ? '-' : ''}${euros}.${cents}`;
+    const num = Number(combined);
+    if (Number.isFinite(num)) {
+      splitResults.push(Math.round(num * 100) / 100);
+    }
+  }
+  return splitResults;
 }
 
 function detectPeriod(text: string, fileName?: string): { month: number; year: number } {
-  const combined = `${text.slice(0, 1500)}\n${fileName ?? ''}`;
+  const head = text.slice(0, 2000);
+  const monthNamesPattern = Object.keys(FRENCH_MONTHS).join('|');
 
-  const dateRangeMatch = combined.match(
-    /(?:p[ée]riode|du|mois|paie)[^\n]{0,40}?\b\d{2}[/-](\d{2})[/-](20\d{2})\b/i
+  // 1. Priorité absolue : "PERIODE D'EMPLOI" ou "DATE DE PAIEMENT" avec nom de mois (évite la grille de présence du mois précédent sur ADP)
+  const priorityMonthRegex = new RegExp(
+    `(?:p[ée]riode\\s+d['’]emploi|date\\s+de\\s+paiement|mois\\s+de\\s+paie)[^\\n]{0,40}?\\b(${monthNamesPattern})\\.?\\s*(20\\d{2})\\b`,
+    'i'
+  );
+  const priorityMatch = head.match(priorityMonthRegex);
+  if (priorityMatch) {
+    const m = FRENCH_MONTHS[priorityMatch[1].toLowerCase()];
+    const y = Number(priorityMatch[2]);
+    if (m) return { month: m, year: y };
+  }
+
+  // 2. Nom du mois en français + année (ex: "01 AVRIL 2026", "Décembre 2025")
+  const monthNameRegex = new RegExp(`\\b(${monthNamesPattern})\\.?\\s*(20\\d{2})\\b`, 'i');
+  const monthNameMatch = head.match(monthNameRegex);
+  if (monthNameMatch) {
+    const m = FRENCH_MONTHS[monthNameMatch[1].toLowerCase()];
+    const y = Number(monthNameMatch[2]);
+    if (m) return { month: m, year: y };
+  }
+
+  // 3. Plage de dates explicite de paie (en ignorant "INFORMATIONS JOURNALIERES")
+  const dateRangeMatch = head.match(
+    /(?:p[ée]riode|mois|paie)[^\n]{0,40}?\b\d{2}[/-](\d{2})[/-](20\d{2})\b/i
   );
   if (dateRangeMatch) {
     const m = Number(dateRangeMatch[1]);
@@ -97,16 +141,7 @@ function detectPeriod(text: string, fileName?: string): { month: number; year: n
     if (m >= 1 && m <= 12) return { month: m, year: y };
   }
 
-  const monthNamesPattern = Object.keys(FRENCH_MONTHS).join('|');
-  const monthNameRegex = new RegExp(`\\b(${monthNamesPattern})\\.?\\s*(20\\d{2})\\b`, 'i');
-  const monthNameMatch = combined.match(monthNameRegex);
-  if (monthNameMatch) {
-    const key = monthNameMatch[1].toLowerCase();
-    const m = FRENCH_MONTHS[key];
-    const y = Number(monthNameMatch[2]);
-    if (m) return { month: m, year: y };
-  }
-
+  // 4. Nom de fichier type "Payslip_2026-04-29.pdf" ou "2026-03" ou "03-2026"
   if (fileName) {
     const isoFile = fileName.match(/(20\d{2})[_-]?(\d{2})/);
     if (isoFile) {
@@ -182,7 +217,10 @@ export function parseFrenchPayslipText(
 
     if (
       netImposable === 0 &&
-      /(?:montant\s+)?net\s+(?:imposable|fiscal)|revenu\s+net\s+imposable/i.test(line) &&
+      /(?:montant\s+)?net\s+(?:imposable|fiscal)|revenu\s+net\s+imposable|base\s+net(?:te)?\s+imposable/i.test(
+        line
+      ) &&
+      !/net\s+social/i.test(line) &&
       !/cumul/i.test(line)
     ) {
       if (combinedAmounts.length >= 2) {
