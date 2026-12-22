@@ -25,6 +25,104 @@ export const DeclarationAssistant: React.FC<DeclarationAssistantProps> = ({
   onExportJson,
 }) => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [department, setDepartment] = useState<string>('75');
+
+  const declYear = result.rulesUsed.declarationYear;
+
+  function getDepartmentZoneInfo(raw: string): {
+    zone: 1 | 2 | 3;
+    label: string;
+    deadlineIso: string;
+    deadlineDisplay: string;
+  } {
+    const clean = raw.trim().toUpperCase();
+    const num = parseInt(clean, 10);
+    if (clean === '99' || (num >= 1 && num <= 19)) {
+      return {
+        zone: 1,
+        label: 'Zone 1 (dép. 01 à 19 & non-résidents)',
+        deadlineIso: `${declYear}0521`,
+        deadlineDisplay: `fin mai ${declYear} (repère : ~21 mai)`,
+      };
+    }
+    if (clean === '2A' || clean === '2B' || (num >= 20 && num <= 54)) {
+      return {
+        zone: 2,
+        label: 'Zone 2 (dép. 20 à 54)',
+        deadlineIso: `${declYear}0528`,
+        deadlineDisplay: `fin mai ${declYear} (repère : ~28 mai)`,
+      };
+    }
+    return {
+      zone: 3,
+      label: 'Zone 3 (dép. 55 à 976)',
+      deadlineIso: `${declYear}0604`,
+      deadlineDisplay: `début juin ${declYear} (repère : ~4 juin)`,
+    };
+  }
+
+  const zoneInfo = getDepartmentZoneInfo(department);
+
+  function handleDownloadIcs() {
+    const nowStamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    const events = [
+      {
+        uid: `open-${declYear}@calculir`,
+        date: `${declYear}0410`,
+        summary: `Ouverture déclaration d’impôts ${declYear} (revenus ${declYear - 1})`,
+        desc: 'Vérifiez vos cases 2042 sur impots.gouv.fr.',
+      },
+      {
+        uid: `deadline-${declYear}@calculir`,
+        date: zoneInfo.deadlineIso,
+        summary: `Date limite indicative déclaration impôts — ${zoneInfo.label}`,
+        desc: 'Vérifiez la date officielle exacte publiée au printemps sur service-public.gouv.fr.',
+      },
+      {
+        uid: `avis-${declYear}@calculir`,
+        date: `${declYear}0728`,
+        summary: `Avis d’impôt ${declYear} & remboursement DGFiP éventuel`,
+        desc: 'Vérifiez votre avis définitif dans votre espace particulier impots.gouv.fr.',
+      },
+      {
+        uid: `solde-${declYear}@calculir`,
+        date: `${declYear}0925`,
+        summary: `Prélèvement du solde d’impôt ${declYear}`,
+        desc: 'Prélèvement unique (≤ 300 €) ou 1re des 4 mensualités (> 300 €).',
+      },
+      {
+        uid: `avance60-${declYear}@calculir`,
+        date: `${declYear}1201`,
+        summary: 'Moduler votre avance de 60 % des crédits d’impôt (avant mi-décembre)',
+        desc: 'Si vos dépenses (emploi à domicile, garde d’enfants, dons) ont baissé, ajustez l’avance de janvier sur impots.gouv.fr.',
+      },
+    ];
+
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//CalculIR//Calendrier Fiscal FR//FR',
+      'CALSCALE:GREGORIAN',
+      ...events.flatMap((e) => [
+        'BEGIN:VEVENT',
+        `UID:${e.uid}`,
+        `DTSTAMP:${nowStamp}`,
+        `DTSTART;VALUE=DATE:${e.date}`,
+        `SUMMARY:${e.summary}`,
+        `DESCRIPTION:${e.desc}`,
+        'END:VEVENT',
+      ]),
+      'END:VCALENDAR',
+    ];
+
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `calendrier-impots-${declYear}-zone${zoneInfo.zone}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   function copyValue(code: string, value: number | string) {
     navigator.clipboard?.writeText(String(value));
@@ -229,12 +327,47 @@ export const DeclarationAssistant: React.FC<DeclarationAssistantProps> = ({
           <div className="card-header">
             <div>
               <h2 className="card-title">
-                <Calendar size={18} /> Calendrier légal de la déclaration
+                <Calendar size={18} /> Calendrier fiscal personnalisé ({declYear})
               </h2>
               <p className="card-subtitle">
-                Repères annuels officiels de la DGFiP (dates exactes confirmées chaque printemps
-                dans l’onglet « Nouveautés Gouvernement »).
+                Indiquez votre département pour connaître votre zone et exporter les rappels
+                dans votre agenda.
               </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm no-print"
+              onClick={handleDownloadIcs}
+            >
+              <Download size={14} /> Exporter agenda (.ics)
+            </button>
+          </div>
+
+          <div
+            className="alert alert-info"
+            style={{
+              marginBottom: '0.85rem',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <label htmlFor="dept-input" style={{ fontWeight: 700 }}>
+                Département :
+              </label>
+              <input
+                id="dept-input"
+                type="text"
+                className="input"
+                style={{ width: 82, padding: '0.3rem 0.5rem' }}
+                placeholder="ex. 93"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+              />
+            </div>
+            <div>
+              <strong>{zoneInfo.label}</strong> — échéance : <strong>{zoneInfo.deadlineDisplay}</strong>
             </div>
           </div>
 

@@ -7,13 +7,17 @@ import {
   CheckCircle2,
   ExternalLink,
   FileUp,
+  History,
   Info,
   PiggyBank,
+  Save,
   Scale,
   Sparkles,
+  Trash2,
   TrendingUp,
   Users,
 } from 'lucide-react';
+import type { YearSnapshot } from '../App';
 import {
   computePerOptimization,
   computeWhatIfScenarios,
@@ -28,6 +32,9 @@ interface TaxDashboardProps {
   payslips: PayslipEntry[];
   household: TaxHouseholdInput;
   hasPayslips: boolean;
+  yearSnapshots: Record<number, YearSnapshot>;
+  onSaveYearSnapshot: () => void;
+  onDeleteYearSnapshot: (year: number) => void;
   onGoToPayslips: () => void;
   onLoadDemo: () => void;
 }
@@ -37,6 +44,9 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
   payslips,
   household,
   hasPayslips,
+  yearSnapshots,
+  onSaveYearSnapshot,
+  onDeleteYearSnapshot,
   onGoToPayslips,
   onLoadDemo,
 }) => {
@@ -683,6 +693,105 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
           </div>
         </section>
       </div>
+
+      {/* Dossiers multi-années & Comparateur N vs N-1 (#4) */}
+      <section className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">
+              <History size={18} /> Suivi multi-années (comparaison N vs N−1)
+            </h2>
+            <p className="card-subtitle">
+              Archivez le bilan de vos revenus {result.detectedIncomeYear} pour le comparer
+              avec une autre année fiscale (ex. 2025 vs 2026).
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={onSaveYearSnapshot}
+          >
+            <Save size={15} /> Archiver les revenus {result.detectedIncomeYear}
+          </button>
+        </div>
+
+        {Object.keys(yearSnapshots).length === 0 ? (
+          <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+            Aucun dossier archivé pour le moment. Cliquez sur « Archiver les revenus{' '}
+            {result.detectedIncomeYear} » pour mémoriser cette année et la comparer ensuite à
+            une autre année.
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Année des revenus</th>
+                  <th className="num">Parts</th>
+                  <th className="num">Revenu net imposable</th>
+                  <th className="num">TMI</th>
+                  <th className="num">Taux moyen</th>
+                  <th className="num">Impôt net dû</th>
+                  <th className="num">Solde N+1</th>
+                  <th aria-label="Actions"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.values(yearSnapshots)
+                  .sort((a, b) => a.incomeYear - b.incomeYear)
+                  .map((snap, idx, arr) => {
+                    const prev = idx > 0 ? arr[idx - 1] : null;
+                    const deltaTax = prev ? snap.impotNetTotal - prev.impotNetTotal : null;
+                    return (
+                      <tr key={snap.incomeYear}>
+                        <td style={{ fontWeight: 700 }}>
+                          Revenus {snap.incomeYear}{' '}
+                          {snap.incomeYear === result.detectedIncomeYear && (
+                            <span className="pill" style={{ marginLeft: 6, fontSize: '0.7rem' }}>
+                              Année active
+                            </span>
+                          )}
+                        </td>
+                        <td className="num">{snap.parts}</td>
+                        <td className="num">{formatEur(snap.revenuNetImposable)}</td>
+                        <td className="num">{snap.tmi} %</td>
+                        <td className="num">{snap.tauxMoyenImposition} %</td>
+                        <td className="num" style={{ fontWeight: 700 }}>
+                          {formatEur(snap.impotNetTotal)}
+                          {deltaTax !== null && (
+                            <div
+                              style={{
+                                fontSize: '0.73rem',
+                                color: deltaTax > 0 ? 'var(--danger)' : 'var(--success)',
+                              }}
+                            >
+                              {deltaTax > 0 ? '+' : ''}
+                              {formatEur(deltaTax)} vs {prev!.incomeYear}
+                            </div>
+                          )}
+                        </td>
+                        <td className="num">
+                          {snap.soldeAPayer < 0 ? '+ ' : ''}
+                          {formatEur(Math.abs(snap.soldeAPayer))}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            aria-label={`Supprimer l’archive ${snap.incomeYear}`}
+                            onClick={() => onDeleteYearSnapshot(snap.incomeYear)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

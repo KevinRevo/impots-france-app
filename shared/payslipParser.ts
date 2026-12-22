@@ -5,6 +5,7 @@ export interface ParsedPayslipResult {
   confidence: 'high' | 'medium' | 'low';
   warnings: string[];
   detectedFields: string[];
+  rawTextPreview?: string;
 }
 
 const FRENCH_MONTHS: Record<string, number> = {
@@ -267,6 +268,29 @@ export function parseFrenchPayslipText(
         if (pasRate !== null) detectedFields.push('Taux PAS');
       }
 
+      // Format compact ADP sans virgule : "IMPOT SUR LE REVENU PRELEVE 331272 10300 34121-"
+      // Ici 331272 = base en centimes (3312,72 €), 10300 = taux en millièmes de % (10,300 %), 34121- = montant (-341,21 €)
+      if (combinedAmounts.length === 0) {
+        const adpCompact = line.match(/(\d{4,8})\s+(\d{3,5})\s+(\d{2,7})-?\b/);
+        if (adpCompact) {
+          const baseCents = Number(adpCompact[1]) / 100;
+          const rateMilli = Number(adpCompact[2]) / 1000;
+          const amountCents = Number(adpCompact[3]) / 100;
+          if (rateMilli >= 0 && rateMilli <= 45 && pasRate === null) {
+            pasRate = Math.round(rateMilli * 100) / 100;
+            detectedFields.push('Taux PAS');
+          }
+          if (pasWithheld === 0 && amountCents > 0) {
+            pasWithheld = Math.round(amountCents * 100) / 100;
+            detectedFields.push('PAS prélevé');
+          }
+          if (netImposable === 0 && baseCents > 100) {
+            netImposable = Math.round(baseCents * 100) / 100;
+            detectedFields.push('Net imposable');
+          }
+        }
+      }
+
       if (pasWithheld === 0 && combinedAmounts.length > 0) {
         if (combinedAmounts.length >= 3) {
           const candidateRate = combinedAmounts[1];
@@ -395,5 +419,6 @@ export function parseFrenchPayslipText(
     confidence,
     warnings,
     detectedFields: Array.from(new Set(detectedFields)),
+    rawTextPreview: rawText.slice(0, 3500),
   };
 }

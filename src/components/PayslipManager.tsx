@@ -27,7 +27,7 @@ interface PayslipManagerProps {
   onProjectionModeChange: (
     mode: 'cumul_or_sum' | 'annualize_12_months' | 'cumul_plus_remaining'
   ) => void;
-  onAddPayslips: (entries: PayslipEntry[]) => void;
+  onAddPayslips: (entries: PayslipEntry[], replaceExistingIds?: string[]) => void;
   onUpdatePayslip: (id: string, patch: Partial<PayslipEntry>) => void;
   onDeletePayslip: (id: string) => void;
   onClearAll: () => void;
@@ -41,6 +41,8 @@ interface PendingReviewItem {
   warnings: string[];
   detectedFields: string[];
   usedOcr?: boolean;
+  rawTextPreview?: string;
+  duplicateAction?: 'replace' | 'ignore' | 'keep_both';
 }
 
 export const PayslipManager: React.FC<PayslipManagerProps> = ({
@@ -174,9 +176,33 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
     );
   }
 
+  function findExistingDuplicate(entry: PayslipEntry): PayslipEntry | undefined {
+    return payslips.find(
+      (p) =>
+        p.declarant === entry.declarant &&
+        p.year === entry.year &&
+        p.month === entry.month
+    );
+  }
+
   function confirmPendingReview() {
     if (pendingReview.length === 0) return;
-    onAddPayslips(pendingReview.map((p) => p.entry));
+    const toAdd: PayslipEntry[] = [];
+    const replaceIds: string[] = [];
+
+    for (const item of pendingReview) {
+      const existing = findExistingDuplicate(item.entry);
+      const action = item.duplicateAction ?? 'replace';
+      if (existing) {
+        if (action === 'ignore') continue;
+        if (action === 'replace') replaceIds.push(existing.id);
+      }
+      toAdd.push(item.entry);
+    }
+
+    if (toAdd.length > 0) {
+      onAddPayslips(toAdd, replaceIds);
+    }
     setPendingReview([]);
   }
 
@@ -482,6 +508,77 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* Alerte doublon (#1) */}
+                {(() => {
+                  const dup = findExistingDuplicate(item.entry);
+                  if (!dup) return null;
+                  return (
+                    <div
+                      className="alert alert-warning"
+                      style={{
+                        padding: '0.55rem 0.75rem',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span>
+                        <strong>Doublon détecté :</strong> une fiche existe déjà pour{' '}
+                        <strong>{dup.label}</strong> (Net imposable :{' '}
+                        {formatEurExact(dup.netImposable)}).
+                      </span>
+                      <select
+                        aria-label={`Action doublon pour ${item.entry.label}`}
+                        className="select"
+                        style={{ width: 'auto', padding: '0.28rem 0.5rem', fontSize: '0.82rem' }}
+                        value={item.duplicateAction ?? 'replace'}
+                        onChange={(e) =>
+                          setPendingReview((prev) =>
+                            prev.map((p, i) =>
+                              i === idx
+                                ? {
+                                    ...p,
+                                    duplicateAction: e.target.value as
+                                      | 'replace'
+                                      | 'ignore'
+                                      | 'keep_both',
+                                  }
+                                : p
+                            )
+                          )
+                        }
+                      >
+                        <option value="replace">Remplacer la fiche existante</option>
+                        <option value="ignore">Ignorer ce doublon</option>
+                        <option value="keep_both">Conserver les deux</option>
+                      </select>
+                    </div>
+                  );
+                })()}
+
+                {/* Diagnostic PDF (#2) */}
+                {item.rawTextPreview && (
+                  <details style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+                      Diagnostic PDF — Voir le texte brut lu
+                    </summary>
+                    <pre
+                      style={{
+                        marginTop: '0.45rem',
+                        padding: '0.65rem',
+                        background: 'var(--surface-subtle)',
+                        borderRadius: 6,
+                        maxHeight: 200,
+                        overflow: 'auto',
+                        whiteSpace: 'pre-wrap',
+                        fontSize: '0.73rem',
+                      }}
+                    >
+                      {item.rawTextPreview}
+                    </pre>
+                  </details>
+                )}
               </div>
             ))}
           </div>
@@ -748,7 +845,7 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
         </section>
       </div>
 
-      {/* Tableau des fiches enregistrées */}
+      {/* Tableau des fiches enregistrées + Frise calendrier 12 mois (#1) */}
       <section className="card">
         <div className="card-header">
           <div>
@@ -763,6 +860,68 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
             </button>
           )}
         </div>
+
+        {sorted.length > 0 && (() => {
+          const activeYear = sorted[sorted.length - 1].year;
+          const d1Months = new Set(
+            sorted.filter((p) => p.declarant === 1 && p.year === activeYear).map((p) => p.month)
+          );
+          const shortMonths = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+          return (
+            <div
+              style={{
+                marginBottom: '1rem',
+                padding: '0.75rem 0.9rem',
+                borderRadius: 8,
+                background: 'var(--surface-subtle)',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '0.5rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                }}
+              >
+                <span>Calendrier {activeYear} (Déclarant 1)</span>
+                <span>{d1Months.size} / 12 mois présents</span>
+              </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))',
+                  gap: '0.35rem',
+                }}
+              >
+                {shortMonths.map((label, idx) => {
+                  const present = d1Months.has(idx + 1);
+                  return (
+                    <div
+                      key={label}
+                      style={{
+                        textAlign: 'center',
+                        padding: '0.3rem 0.25rem',
+                        borderRadius: 6,
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        background: present ? 'var(--success-soft)' : 'var(--surface)',
+                        color: present ? 'var(--success)' : 'var(--text-muted)',
+                        border: `1px solid ${present ? 'var(--success)' : 'var(--border)'}`,
+                      }}
+                      title={present ? `${MONTH_LABELS_FR[idx]} ${activeYear} importé` : `${MONTH_LABELS_FR[idx]} ${activeYear} manquant`}
+                    >
+                      {label}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {sorted.length === 0 ? (
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>

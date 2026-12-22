@@ -97,6 +97,7 @@ describe('Parseur de fiches de paie françaises (multi-logiciels)', () => {
       PRELEVEMENT A LA SOURCE 341 21 5236 31
       TOTAL VERSE EMPLOYEUR 6948 56 99816 91
       NET FISCAL 3312 72 50838 04
+      IMPOT SUR LE REVENU PRELEVE 331272 10300 34121-
     `;
 
     const parsed = parseFrenchPayslipText(adpSplitText, {
@@ -109,8 +110,10 @@ describe('Parseur de fiches de paie françaises (multi-logiciels)', () => {
     expect(parsed.entry.year).toBe(2026);
     expect(parsed.entry.netImposable).toBe(3312.72);
     expect(parsed.entry.cumulNetImposable).toBe(50838.04);
+    expect(parsed.entry.pasRate).toBe(10.3);
     expect(parsed.entry.pasWithheld).toBe(341.21);
     expect(parsed.entry.cumulPasWithheld).toBe(5236.31);
+    expect(parsed.rawTextPreview).toContain('NET FISCAL');
   });
 });
 

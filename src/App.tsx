@@ -44,7 +44,20 @@ const STORAGE_KEYS = {
   theme: 'impots_fr_theme_v1',
   customRules: 'impots_fr_custom_rules_v1',
   ephemeral: 'impots_fr_ephemeral_v1',
+  snapshots: 'impots_fr_year_snapshots_v1',
 };
+
+export interface YearSnapshot {
+  incomeYear: number;
+  savedAt: string;
+  parts: number;
+  revenuNetImposable: number;
+  tmi: number;
+  tauxMoyenImposition: number;
+  impotNetTotal: number;
+  totalPasAlreadyPaid: number;
+  soldeAPayer: number;
+}
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -94,6 +107,9 @@ export const App: React.FC = () => {
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>(() =>
     readStorage<Record<string, boolean>>(STORAGE_KEYS.checklist, {})
   );
+  const [yearSnapshots, setYearSnapshots] = useState<Record<number, YearSnapshot>>(() =>
+    readStorage<Record<number, YearSnapshot>>(STORAGE_KEYS.snapshots, {})
+  );
 
   const [allRules, setAllRules] = useState<FiscalRules[]>(EMBEDDED_RULES);
   const [isCustomRules, setIsCustomRules] = useState(false);
@@ -110,12 +126,14 @@ export const App: React.FC = () => {
     target.setItem(STORAGE_KEYS.payslips, JSON.stringify(payslips));
     target.setItem(STORAGE_KEYS.household, JSON.stringify(household));
     target.setItem(STORAGE_KEYS.checklist, JSON.stringify(checkedSteps));
+    target.setItem(STORAGE_KEYS.snapshots, JSON.stringify(yearSnapshots));
     if (ephemeralMode) {
       localStorage.removeItem(STORAGE_KEYS.payslips);
       localStorage.removeItem(STORAGE_KEYS.household);
       localStorage.removeItem(STORAGE_KEYS.checklist);
+      localStorage.removeItem(STORAGE_KEYS.snapshots);
     }
-  }, [payslips, household, checkedSteps, ephemeralMode]);
+  }, [payslips, household, checkedSteps, yearSnapshots, ephemeralMode]);
 
   function handleToggleEphemeral(next: boolean) {
     setEphemeralMode(next);
@@ -135,6 +153,7 @@ export const App: React.FC = () => {
     setPayslips([]);
     setHousehold(DEFAULT_HOUSEHOLD);
     setCheckedSteps({});
+    setYearSnapshots({});
     setAllRules(EMBEDDED_RULES);
     setIsCustomRules(false);
     for (const key of Object.values(STORAGE_KEYS)) {
@@ -238,6 +257,29 @@ export const App: React.FC = () => {
       ...prev,
       perAvailableCeiling: notice.perCeilingD1 ?? prev.perAvailableCeiling,
     }));
+  }
+
+  function handleSaveCurrentYearSnapshot() {
+    const snap: YearSnapshot = {
+      incomeYear: taxResult.detectedIncomeYear,
+      savedAt: new Date().toISOString(),
+      parts: taxResult.parts,
+      revenuNetImposable: taxResult.revenuNetImposable,
+      tmi: taxResult.tmi,
+      tauxMoyenImposition: taxResult.tauxMoyenImposition,
+      impotNetTotal: taxResult.impotNetTotal,
+      totalPasAlreadyPaid: taxResult.totalPasAlreadyPaid,
+      soldeAPayer: taxResult.soldeAPayer,
+    };
+    setYearSnapshots((prev) => ({ ...prev, [snap.incomeYear]: snap }));
+  }
+
+  function handleDeleteYearSnapshot(year: number) {
+    setYearSnapshots((prev) => {
+      const next = { ...prev };
+      delete next[year];
+      return next;
+    });
   }
 
   function handleExportJson() {
@@ -423,6 +465,9 @@ export const App: React.FC = () => {
             payslips={payslips}
             household={household}
             hasPayslips={payslips.length > 0}
+            yearSnapshots={yearSnapshots}
+            onSaveYearSnapshot={handleSaveCurrentYearSnapshot}
+            onDeleteYearSnapshot={handleDeleteYearSnapshot}
             onGoToPayslips={() => setActiveTab('payslips')}
             onLoadDemo={() => setPayslips(createDemoPayslips(2026))}
           />
@@ -436,7 +481,15 @@ export const App: React.FC = () => {
             onProjectionModeChange={(projectionMode) =>
               setHousehold((prev) => ({ ...prev, projectionMode }))
             }
-            onAddPayslips={(entries) => setPayslips((prev) => [...prev, ...entries])}
+            onAddPayslips={(entries, replaceIds) =>
+              setPayslips((prev) => {
+                const filtered =
+                  replaceIds && replaceIds.length > 0
+                    ? prev.filter((p) => !replaceIds.includes(p.id))
+                    : prev;
+                return [...filtered, ...entries];
+              })
+            }
             onUpdatePayslip={(id, patch) =>
               setPayslips((prev) =>
                 prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
