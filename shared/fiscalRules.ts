@@ -115,7 +115,14 @@ export interface FiscalRules {
     dependentMajoration: number;
   };
   microFoncier: { ceiling: number; abattementRate: number };
-  capitalIncome: { pfuIrRate: number; dividendAbattementRate: number };
+  capitalIncome: {
+    pfuIrRate: number;
+    socialContributionsRate: number; // 17,2 % (CSG 9,2 % + CRDS 0,5 % + prélèvement solidarité 7,5 %)
+    deductibleCsgRate: number; // 6,8 % déductible en option barème (2OP) et revenus fonciers
+    dividendAbattementRate: number;
+    rsuAbattementRate: number; // 50 % jusqu'à 300 000 € (AGA / RSU loi Macron)
+    rsuAbattementCap: number;
+  };
   microEnterprise: {
     bicVenteRate: number;
     bicServicesRate: number;
@@ -259,7 +266,14 @@ const COMMON_STABLE = {
     dependentMajoration: 1500,
   },
   microFoncier: { ceiling: 15000, abattementRate: 0.3 },
-  capitalIncome: { pfuIrRate: 0.128, dividendAbattementRate: 0.4 },
+  capitalIncome: {
+    pfuIrRate: 0.128,
+    socialContributionsRate: 0.172,
+    deductibleCsgRate: 0.068,
+    dividendAbattementRate: 0.4,
+    rsuAbattementRate: 0.5,
+    rsuAbattementCap: 300000,
+  },
   microEnterprise: { bicVenteRate: 0.71, bicServicesRate: 0.5, bncRate: 0.34, minAbattement: 305 },
   electricVehicleBonusRate: 0.2,
 };

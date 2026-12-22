@@ -98,7 +98,7 @@ export const DEFAULT_HOUSEHOLD: TaxHouseholdInput = {
   unionDues: 0,
   januaryAdvanceMode: 'none',
   januaryAdvanceManual: 0,
-  projectionMode: 'annualize_12_months',
+  projectionMode: 'cumul_plus_remaining',
   inflationProjectionPercent: 0,
 };
 

@@ -323,4 +323,72 @@ describe('Moteur fiscal français — cas de référence (vérifiés OpenFisca /
     expect(calculateMileageCost(10000, 5, false, RULES_INCOME_2025)).toBe(4965);
     expect(calculateMileageCost(10000, 5, true, RULES_INCOME_2026)).toBe(5958);
   });
+
+  it('projette sans surestimer une prime de début d’année en mode cumul_plus_remaining', () => {
+    // Cas réel : avril avec prime Q1 déjà dans le cumul (50 838,04 €) et mois habituel à 3 312,72 €
+    const aprilSlip: PayslipEntry = {
+      id: 'apr-2026',
+      declarant: 1,
+      month: 4,
+      year: 2026,
+      label: 'Avril 2026',
+      grossSalary: 4000,
+      netImposable: 3312.72,
+      cumulNetImposable: 50838.04,
+      pasWithheld: 341.21,
+      cumulPasWithheld: 5236.31,
+      pasRate: 10.3,
+      netPaid: 2730.86,
+      exemptOvertime: 0,
+      source: 'pdf',
+    };
+
+    const smart = calculateFrenchIncomeTax(
+      [aprilSlip],
+      makeBaseHousehold({ projectionMode: 'cumul_plus_remaining' }),
+      RULES_INCOME_2026
+    );
+    const linear = calculateFrenchIncomeTax(
+      [aprilSlip],
+      makeBaseHousehold({ projectionMode: 'annualize_12_months' }),
+      RULES_INCOME_2026
+    );
+
+    // 50 838,04 + 3 312,72 * 8 = 77 339,80 -> 77 340 €
+    expect(smart.declarant1.annualNetImposable).toBe(77340);
+    // 5 236,31 + 341,21 * 8 = 7 965,99 -> 7 966 €
+    expect(smart.declarant1.annualPasWithheld).toBe(7966);
+    expect(linear.declarant1.annualNetImposable).toBe(152514);
+  });
+
+  it('calcule les prélèvements sociaux (17,2 %), la CSG déductible (6,8 %), PV/MV, RSU, BSPCE et la case 8UU/3916', () => {
+    const res = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 50000, 4500, 2025)],
+      makeBaseHousehold({
+        otherIncomes: {
+          ...DEFAULT_OTHER_INCOMES,
+          microFoncierGross: 10000, // net 7 000 € -> CSG déd. 476 €
+          capitalGains: 10000,
+          capitalLosses: 2000, // net PV = 8 000 €
+          rsuGain: 20000, // abattement 50 % -> 10 000 € au barème
+          bspceGain: 10000, // 12,8 % IR = 1 280 €
+          capitalTaxMode: 'pfu',
+          hasForeignAccounts: true,
+          foreignAccountsCount: 2,
+        },
+      }),
+      RULES_INCOME_2025
+    );
+
+    expect(res.otherIncomesSummary.netCapitalGains).toBe(8000);
+    expect(res.otherIncomesSummary.rsuTaxable).toBe(10000);
+    expect(res.otherIncomesSummary.bspcePfuIr).toBe(1280);
+    expect(res.otherIncomesSummary.deductibleCsgAmount).toBe(476); // 6,8 % de 7 000 €
+    // PS 17,2 % sur 7 000 (foncier) + 8 000 (PV) + 20 000 (RSU) + 10 000 (BSPCE) = 45 000 * 0,172 = 7 740 €
+    expect(res.otherIncomesSummary.socialContributions).toBe(7740);
+    expect(res.declarationBoxes.some((b) => b.code === '8UU / 3916')).toBe(true);
+    expect(res.declarationBoxes.some((b) => b.code === '3VG')).toBe(true);
+    expect(res.declarationBoxes.some((b) => b.code === '1TZ / 1TT')).toBe(true);
+    expect(res.declarationBoxes.some((b) => b.code === '3SJ')).toBe(true);
+  });
 });

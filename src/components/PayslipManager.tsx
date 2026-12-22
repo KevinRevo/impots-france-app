@@ -23,8 +23,10 @@ import {
 interface PayslipManagerProps {
   payslips: PayslipEntry[];
   isCouple: boolean;
-  projectionMode: 'cumul_or_sum' | 'annualize_12_months';
-  onProjectionModeChange: (mode: 'cumul_or_sum' | 'annualize_12_months') => void;
+  projectionMode: 'cumul_or_sum' | 'annualize_12_months' | 'cumul_plus_remaining';
+  onProjectionModeChange: (
+    mode: 'cumul_or_sum' | 'annualize_12_months' | 'cumul_plus_remaining'
+  ) => void;
   onAddPayslips: (entries: PayslipEntry[]) => void;
   onUpdatePayslip: (id: string, patch: Partial<PayslipEntry>) => void;
   onDeletePayslip: (id: string) => void;
@@ -687,17 +689,38 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
               <input
                 type="radio"
                 name="projectionMode"
+                checked={projectionMode === 'cumul_plus_remaining'}
+                onChange={() => onProjectionModeChange('cumul_plus_remaining')}
+              />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                  Cumul acquis + salaire courant × mois restants (recommandé si primes / bonus)
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  Conserve votre cumul déjà perçu (y compris une prime ponctuelle en début
+                  d’année) et projette uniquement les mois restants sur la base de votre salaire
+                  mensuel habituel.
+                </div>
+              </div>
+            </label>
+
+            <label
+              className="checklist-item"
+              style={{ cursor: 'pointer', alignItems: 'center' }}
+            >
+              <input
+                type="radio"
+                name="projectionMode"
                 checked={projectionMode === 'annualize_12_months'}
                 onChange={() => onProjectionModeChange('annualize_12_months')}
               />
               <div>
                 <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                  Projection automatique sur 12 mois (recommandé en cours d’année)
+                  Extrapolation linéaire sur 12 mois (cumul × 12 / mois)
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Extrapole sur une année complète à partir du dernier cumul (ou de la moyenne
-                  des fiches). Dès que la fiche de décembre est présente, son cumul annuel est
-                  utilisé directement.
+                  Utile si vos primes sont régulières chaque trimestre. Attention : surestime
+                  l’année si vous avez touché une prime exceptionnelle unique.
                 </div>
               </div>
             </label>

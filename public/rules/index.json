@@ -1,5 +1,5 @@
 {
-  "syncedAt": "2026-12-22T13:42:51.050Z",
+  "syncedAt": "2026-12-22T14:17:08.817Z",
   "provider": "OpenFisca-France",
   "years": [
     2025,
@@ -137,7 +137,11 @@
       },
       "capitalIncome": {
         "pfuIrRate": 0.128,
-        "dividendAbattementRate": 0.4
+        "socialContributionsRate": 0.172,
+        "deductibleCsgRate": 0.068,
+        "dividendAbattementRate": 0.4,
+        "rsuAbattementRate": 0.5,
+        "rsuAbattementCap": 300000
       },
       "microEnterprise": {
         "bicVenteRate": 0.71,
@@ -292,7 +296,7 @@
       ],
       "verification": {
         "provider": "OpenFisca-France",
-        "checkedAt": "2026-12-22T13:42:50.975Z",
+        "checkedAt": "2026-12-22T14:17:08.784Z",
         "openfiscaPeriod": "2025-01-01",
         "matched": [
           "Barème progressif",
@@ -435,7 +439,11 @@
       },
       "capitalIncome": {
         "pfuIrRate": 0.128,
-        "dividendAbattementRate": 0.4
+        "socialContributionsRate": 0.172,
+        "deductibleCsgRate": 0.068,
+        "dividendAbattementRate": 0.4,
+        "rsuAbattementRate": 0.5,
+        "rsuAbattementCap": 300000
       },
       "microEnterprise": {
         "bicVenteRate": 0.71,
@@ -570,7 +578,7 @@
       ],
       "verification": {
         "provider": "OpenFisca-France",
-        "checkedAt": "2026-12-22T13:42:51.049Z",
+        "checkedAt": "2026-12-22T14:17:08.816Z",
         "openfiscaPeriod": "2025-01-01",
         "matched": [],
         "differences": [],

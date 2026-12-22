@@ -71,6 +71,16 @@ export const DeclarationAssistant: React.FC<DeclarationAssistantProps> = ({
       detail:
         'Obligatoire uniquement en cas de changement d’occupation (locataire, résidence secondaire, vacance) afin d’éviter une taxe d’habitation par erreur.',
     },
+    ...(result.declarationBoxes.some((b) => b.code.includes('3916'))
+      ? [
+          {
+            id: 'check-3916',
+            title: 'Remplir l’annexe 3916 (comptes détenus à l’étranger — case 8UU)',
+            detail:
+              'Obligatoire chaque année pour chaque compte bancaire, courtier ou plateforme crypto ouvert à l’étranger (même avec un solde nul).',
+          },
+        ]
+      : []),
   ];
 
   const completedCount = checklist.filter((c) => checkedSteps[c.id]).length;

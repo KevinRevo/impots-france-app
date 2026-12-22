@@ -49,8 +49,17 @@ export interface OtherIncomesConfig {
   /** Revenus financiers : dividendes (2DC) et intérêts (2TR) */
   dividends: number;
   interests: number;
+  /** Plus-values mobilières (3VG) et moins-values imputables (3VH) */
+  capitalGains: number;
+  capitalLosses: number;
+  /** Actions gratuites / RSU (gain d'acquisition — 1TZ/1TT) et BSPCE (3SJ) */
+  rsuGain: number;
+  bspceGain: number;
   /** Option barème progressif (case 2OP) au lieu du PFU 12,8 % */
   capitalTaxMode: 'auto' | 'pfu' | 'bareme';
+  /** Comptes bancaires ou courtiers détenus à l'étranger (Formulaire 3916 / case 8UU) */
+  hasForeignAccounts: boolean;
+  foreignAccountsCount: number;
   /** Micro-entreprise : chiffre d'affaires annuel */
   microBicVente: number; // 5KO (-71 %)
   microBicServices: number; // 5KP (-50 %)
@@ -92,7 +101,7 @@ export interface TaxHouseholdInput {
   januaryAdvanceMode: 'none' | 'auto60' | 'manual';
   januaryAdvanceManual: number;
   // Projection & options
-  projectionMode: 'cumul_or_sum' | 'annualize_12_months';
+  projectionMode: 'cumul_or_sum' | 'annualize_12_months' | 'cumul_plus_remaining';
   inflationProjectionPercent: number;
 }
 
@@ -164,10 +173,17 @@ export interface TaxCalculationResult {
     foncierTaxable: number;
     microEnterpriseTaxable: number;
     capitalGross: number;
+    netCapitalGains: number;
+    rsuGross: number;
+    rsuTaxable: number;
+    bspceGross: number;
+    bspcePfuIr: number;
     capitalChosenMode: 'pfu' | 'bareme';
     capitalRecommendedMode: 'pfu' | 'bareme';
     capitalTaxableInBareme: number;
     capitalPfuIr: number;
+    deductibleCsgAmount: number;
+    socialContributions: number; // Prélèvements sociaux 17,2 % sur patrimoine / placements
   };
   parts: number;
   baseParts: number;
@@ -234,7 +250,13 @@ export const DEFAULT_OTHER_INCOMES: OtherIncomesConfig = {
   realFoncierNet: 0,
   dividends: 0,
   interests: 0,
+  capitalGains: 0,
+  capitalLosses: 0,
+  rsuGain: 0,
+  bspceGain: 0,
   capitalTaxMode: 'auto',
+  hasForeignAccounts: false,
+  foreignAccountsCount: 1,
   microBicVente: 0,
   microBicServices: 0,
   microBnc: 0,
@@ -406,7 +428,7 @@ function summarizeDeclarantPayslips(
   unemploymentAndIj: number,
   expenseMode: ExpenseMode,
   realExpensesConfig: RealExpensesConfig,
-  projectionMode: 'cumul_or_sum' | 'annualize_12_months',
+  projectionMode: 'cumul_or_sum' | 'annualize_12_months' | 'cumul_plus_remaining',
   rules: FiscalRules
 ): DeclarantSummary {
   const mine = payslips
@@ -436,6 +458,23 @@ function summarizeDeclarantPayslips(
         (latest.cumulPasWithheld ?? 0) > 0 ? latest.cumulPasWithheld! : sumPas;
       annualExemptOvertime = sumOt;
       projectionMethod = 'Cumul annuel officiel de décembre';
+    } else if (projectionMode === 'cumul_plus_remaining' && mine.length < 12) {
+      const remainingMonths = Math.max(0, 12 - latest.month);
+      if (hasLatestCumul && latest.month >= 1 && remainingMonths > 0) {
+        const basePasSoFar =
+          (latest.cumulPasWithheld ?? 0) > 0 ? latest.cumulPasWithheld! : sumPas;
+        annualSalaryOnly = latest.cumulNetImposable! + latest.netImposable * remainingMonths;
+        annualPasWithheld = basePasSoFar + latest.pasWithheld * remainingMonths;
+        annualExemptOvertime = sumOt + latest.exemptOvertime * remainingMonths;
+        usedProjection = true;
+        projectionMethod = `Cumul acquis (fin mois ${latest.month}) + ${remainingMonths} mois au salaire courant`;
+      } else {
+        annualSalaryOnly = (sumNet / mine.length) * 12;
+        annualPasWithheld = (sumPas / mine.length) * 12;
+        annualExemptOvertime = (sumOt / mine.length) * 12;
+        usedProjection = true;
+        projectionMethod = `Projection sur 12 mois (moyenne de ${mine.length} fiche${mine.length > 1 ? 's' : ''})`;
+      }
     } else if (projectionMode === 'annualize_12_months' && mine.length < 12) {
       if (hasLatestCumul && latest.month >= 1) {
         const factor = 12 / latest.month;
@@ -714,28 +753,61 @@ export function calculateFrenchIncomeTax(
 
   const dividendsGross = Math.max(0, Math.round(other.dividends));
   const interestsGross = Math.max(0, Math.round(other.interests));
-  const capitalGross = dividendsGross + interestsGross;
+  const capitalGainsGross = Math.max(0, Math.round(other.capitalGains ?? 0));
+  const capitalLossesGross = Math.max(0, Math.round(other.capitalLosses ?? 0));
+  const netCapitalGains = Math.max(0, capitalGainsGross - capitalLossesGross);
+  const capitalGross = dividendsGross + interestsGross + netCapitalGains;
+
+  // Actions gratuites / RSU (gain d'acquisition : abattement 50 % jusqu'à 300 000 €)
+  const rsuGross = Math.max(0, Math.round(other.rsuGain ?? 0));
+  const rsuAbattable = Math.min(rsuGross, rules.capitalIncome.rsuAbattementCap);
+  const rsuExcess = Math.max(0, rsuGross - rules.capitalIncome.rsuAbattementCap);
+  const rsuTaxable = Math.round(
+    rsuAbattable * (1 - rules.capitalIncome.rsuAbattementRate) + rsuExcess
+  );
+
+  // BSPCE (≥ 3 ans d'ancienneté : PFU 12,8 % IR + 17,2 % PS)
+  const bspceGross = Math.max(0, Math.round(other.bspceGain ?? 0));
+  const bspcePfuIr = Math.round(bspceGross * rules.capitalIncome.pfuIrRate);
+
   const capitalBaremeBase =
     Math.round(dividendsGross * (1 - rules.capitalIncome.dividendAbattementRate)) +
-    interestsGross;
+    interestsGross +
+    netCapitalGains;
   const pfuIrAmount = Math.round(capitalGross * rules.capitalIncome.pfuIrRate);
+
+  // CSG déductible (6,8 %) : sur revenus fonciers nets, et sur revenus mobiliers / PV si option barème (2OP)
+  const foncierDeductibleCsg = Math.round(
+    foncierTaxable * rules.capitalIncome.deductibleCsgRate
+  );
+  const capitalDeductibleCsgIfBareme = Math.round(
+    capitalGross * rules.capitalIncome.deductibleCsgRate
+  );
 
   const baseRevenuBrutSansCapital =
     declarant1.taxableSalary +
     (declarant2 ? declarant2.taxableSalary : 0) +
     pensions.taxable +
     foncierTaxable +
-    microEnterpriseTaxable;
+    microEnterpriseTaxable +
+    rsuTaxable;
 
-  const deductionsRevenuGlobal = Math.round(
+  const baseDeductions = Math.round(
     Math.max(0, input.perContributions) + Math.max(0, input.alimonyPaid)
   );
 
-  // Comparaison automatique PFU (12,8 % IR) vs Option barème progressif (case 2OP)
-  const rniPfu = Math.max(0, baseRevenuBrutSansCapital - deductionsRevenuGlobal);
+  // Comparaison automatique PFU (12,8 % IR) vs Option barème progressif (case 2OP + CSG déductible 6,8 %)
+  const rniPfu = Math.max(
+    0,
+    baseRevenuBrutSansCapital - baseDeductions - foncierDeductibleCsg
+  );
   const rniBareme = Math.max(
     0,
-    baseRevenuBrutSansCapital + capitalBaremeBase - deductionsRevenuGlobal
+    baseRevenuBrutSansCapital +
+      capitalBaremeBase -
+      baseDeductions -
+      foncierDeductibleCsg -
+      capitalDeductibleCsgIfBareme
   );
 
   const simPfu = computeBaremeAndDecote(rniPfu, input, partsInfo, rules);
@@ -756,21 +828,34 @@ export function calculateFrenchIncomeTax(
   const chosenSim = capitalChosenMode === 'bareme' ? simBareme : simPfu;
   const capitalTaxableInBareme = capitalChosenMode === 'bareme' ? capitalBaremeBase : 0;
   const capitalPfuIr = capitalChosenMode === 'pfu' ? pfuIrAmount : 0;
+  const deductibleCsgAmount =
+    foncierDeductibleCsg +
+    (capitalChosenMode === 'bareme' ? capitalDeductibleCsgIfBareme : 0);
+  const deductionsRevenuGlobal = baseDeductions + deductibleCsgAmount;
+
+  // Prélèvements sociaux (17,2 %) sur revenus du patrimoine et placements
+  const socialContributions = Math.round(
+    (foncierTaxable + capitalGross + rsuGross + bspceGross) *
+      rules.capitalIncome.socialContributionsRate
+  );
 
   const revenuBrutGlobal = baseRevenuBrutSansCapital + capitalTaxableInBareme;
   const revenuNetImposable = Math.max(0, revenuBrutGlobal - deductionsRevenuGlobal);
 
-  // RFR : RNI + PER déduit + heures sup exonérées + capitaux mobiliers soumis au PFU + abattement 40 % dividendes
+  // RFR : RNI + PER déduit + heures sup exonérées + capitaux PFU + abattements dividendes/RSU + BSPCE
   const dividendAbatInBareme =
     capitalChosenMode === 'bareme'
       ? Math.round(dividendsGross * rules.capitalIncome.dividendAbattementRate)
       : 0;
+  const rsuAbatAmount = rsuGross - rsuTaxable;
   const revenuFiscalDeReference =
     revenuNetImposable +
     Math.round(Math.max(0, input.perContributions)) +
     declarant1.annualExemptOvertime +
     (declarant2 ? declarant2.annualExemptOvertime : 0) +
-    (capitalChosenMode === 'pfu' ? capitalGross : dividendAbatInBareme);
+    (capitalChosenMode === 'pfu' ? capitalGross : dividendAbatInBareme) +
+    rsuAbatAmount +
+    bspceGross;
 
   // Réductions d'impôt
   const c = rules.creditsAndReductions;
@@ -792,7 +877,8 @@ export function calculateFrenchIncomeTax(
     Math.max(0, Math.floor(input.childrenSuperieur)) * c.schoolSuperieur;
 
   const totalReductions = donationsColuche + donationsGeneral + schoolFees;
-  let impotApresReductions = Math.max(0, chosenSim.impotApresDecote - totalReductions) + capitalPfuIr;
+  let impotApresReductions =
+    Math.max(0, chosenSim.impotApresDecote - totalReductions) + capitalPfuIr + bspcePfuIr;
 
   // Seuil de mise en recouvrement AVANT crédits d'impôt (61 € — CGI art. 1657)
   let collectionThresholdBeforeCreditsApplied = false;
@@ -1205,8 +1291,59 @@ export function calculateFrenchIncomeTax(
       section: 'Revenus mobiliers',
       label: 'Option pour l’imposition au barème progressif',
       value: 'Cocher la case 2OP',
-      note: 'Plus avantageuse que le PFU dans votre situation.',
+      note: 'Plus avantageuse que le PFU dans votre situation (inclut la CSG déductible de 6,8 %).',
       priority: 'verifier',
+    });
+  }
+  if (capitalGainsGross > 0) {
+    declarationBoxes.push({
+      code: '3VG',
+      section: 'Plus-values mobilières',
+      label: 'Plus-values de cession de valeurs mobilières (2074)',
+      value: capitalGainsGross,
+      note: 'Report du gain net après imputation éventuelle des moins-values.',
+      priority: 'verifier',
+    });
+  }
+  if (capitalLossesGross > 0) {
+    declarationBoxes.push({
+      code: '3VH',
+      section: 'Plus-values mobilières',
+      label: 'Moins-values mobilières imputables',
+      value: capitalLossesGross,
+      note: 'Imputables sur les plus-values de même nature (reportables 10 ans).',
+      priority: 'verifier',
+    });
+  }
+  if (rsuGross > 0) {
+    declarationBoxes.push({
+      code: '1TZ / 1TT',
+      section: 'Actions gratuites (RSU)',
+      label: 'Gain d’acquisition d’actions gratuites (abattement 50 % sous 300 k€)',
+      value: rsuGross,
+      note: '1TZ pour la fraction ≤ 300 000 € (abattement 50 %), 1TT au-delà.',
+      priority: 'verifier',
+    });
+  }
+  if (bspceGross > 0) {
+    declarationBoxes.push({
+      code: '3SJ',
+      section: 'BSPCE',
+      label: 'Gain net de cession de BSPCE (≥ 3 ans d’ancienneté)',
+      value: bspceGross,
+      note: 'Imposé à 12,8 % d’IR + 17,2 % de prélèvements sociaux.',
+      priority: 'verifier',
+    });
+  }
+  if (other.hasForeignAccounts) {
+    const cnt = Math.max(1, Math.floor(other.foreignAccountsCount || 1));
+    declarationBoxes.push({
+      code: '8UU / 3916',
+      section: 'Comptes à l’étranger',
+      label: `Déclaration de ${cnt} compte${cnt > 1 ? 's' : ''} bancaire${cnt > 1 ? 's' : ''} ou courtier${cnt > 1 ? 's' : ''} à l’étranger`,
+      value: 'Cocher 8UU + Annexe 3916',
+      note: 'Obligatoire chaque année pour tout compte ouvert/détenu/clos hors de France (banque en ligne étrangère, courtier, crypto).',
+      priority: 'obligatoire',
     });
   }
   if (other.microBicVente > 0) {
@@ -1403,10 +1540,17 @@ export function calculateFrenchIncomeTax(
       foncierTaxable,
       microEnterpriseTaxable,
       capitalGross,
+      netCapitalGains,
+      rsuGross,
+      rsuTaxable,
+      bspceGross,
+      bspcePfuIr,
       capitalChosenMode,
       capitalRecommendedMode,
       capitalTaxableInBareme,
       capitalPfuIr,
+      deductibleCsgAmount,
+      socialContributions,
     },
     parts,
     baseParts,

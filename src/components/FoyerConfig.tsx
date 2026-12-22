@@ -53,6 +53,13 @@ export const FoyerConfig: React.FC<FoyerConfigProps> = ({
     result.rulesUsed
   );
 
+  const mileageD2 = calculateMileageCost(
+    household.declarant2RealExpenses.annualKm,
+    household.declarant2RealExpenses.fiscalHorsepower,
+    household.declarant2RealExpenses.isElectric,
+    result.rulesUsed
+  );
+
   return (
     <div className="stack">
       {/* Année de revenus & Situation familiale */}
@@ -354,14 +361,74 @@ export const FoyerConfig: React.FC<FoyerConfigProps> = ({
                 })
               }
             >
-              <option value="auto">Automatique (PFU ou barème 2OP)</option>
-              <option value="pfu">PFU (12,8 % d’IR)</option>
-              <option value="bareme">Barème progressif (case 2OP)</option>
+              <option value="auto">Automatique (PFU ou barème 2OP + CSG déd.)</option>
+              <option value="pfu">PFU (12,8 % IR + 17,2 % PS)</option>
+              <option value="bareme">Barème progressif (case 2OP + CSG 6,8 %)</option>
             </select>
           </div>
         </div>
 
-        <div className="grid-3">
+        <div className="grid-4" style={{ marginBottom: '0.9rem' }}>
+          <div className="field">
+            <label htmlFor="oi-pv">Plus-values mobilières (3VG) (€)</label>
+            <input
+              id="oi-pv"
+              type="text"
+              inputMode="decimal"
+              className="input"
+              value={other.capitalGains ?? 0}
+              onChange={(e) =>
+                updateOtherIncomes({ capitalGains: parseDecimalInput(e.target.value) })
+              }
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="oi-mv">Moins-values imputables (3VH) (€)</label>
+            <input
+              id="oi-mv"
+              type="text"
+              inputMode="decimal"
+              className="input"
+              value={other.capitalLosses ?? 0}
+              onChange={(e) =>
+                updateOtherIncomes({ capitalLosses: parseDecimalInput(e.target.value) })
+              }
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="oi-rsu">Actions gratuites / RSU (1TZ) (€)</label>
+            <input
+              id="oi-rsu"
+              type="text"
+              inputMode="decimal"
+              className="input"
+              value={other.rsuGain ?? 0}
+              onChange={(e) =>
+                updateOtherIncomes({ rsuGain: parseDecimalInput(e.target.value) })
+              }
+            />
+            <span className="field-hint">Abattement 50 % jusqu’à 300 k€</span>
+          </div>
+
+          <div className="field">
+            <label htmlFor="oi-bspce">Gain BSPCE ≥ 3 ans (3SJ) (€)</label>
+            <input
+              id="oi-bspce"
+              type="text"
+              inputMode="decimal"
+              className="input"
+              value={other.bspceGain ?? 0}
+              onChange={(e) =>
+                updateOtherIncomes({ bspceGain: parseDecimalInput(e.target.value) })
+              }
+            />
+            <span className="field-hint">PFU 12,8 % IR + 17,2 % PS</span>
+          </div>
+        </div>
+
+        <div className="grid-3" style={{ marginBottom: '0.9rem' }}>
           <div className="field">
             <label htmlFor="oi-bicv">Micro-BIC ventes CA (5KO, −71 %) (€)</label>
             <input
@@ -401,6 +468,52 @@ export const FoyerConfig: React.FC<FoyerConfigProps> = ({
               }
             />
           </div>
+        </div>
+
+        {/* Comptes bancaires ou courtiers à l'étranger (Formulaire 3916 / 8UU) */}
+        <div
+          style={{
+            paddingTop: '0.8rem',
+            borderTop: '1px solid var(--border)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={Boolean(other.hasForeignAccounts)}
+              onChange={(e) => updateOtherIncomes({ hasForeignAccounts: e.target.checked })}
+            />
+            <span>
+              <strong>Compte(s) bancaire(s), courtier ou crypto détenus à l’étranger</strong>{' '}
+              (case 8UU + Formulaire 3916 obligatoire)
+            </span>
+          </label>
+          {other.hasForeignAccounts && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <label htmlFor="oi-foreign-cnt" style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                Nombre de comptes :
+              </label>
+              <input
+                id="oi-foreign-cnt"
+                type="number"
+                min={1}
+                max={30}
+                className="input"
+                style={{ width: 80 }}
+                value={other.foreignAccountsCount ?? 1}
+                onChange={(e) =>
+                  updateOtherIncomes({
+                    foreignAccountsCount: Math.max(1, Number(e.target.value) || 1),
+                  })
+                }
+              />
+            </div>
+          )}
         </div>
       </section>
 
@@ -556,6 +669,162 @@ export const FoyerConfig: React.FC<FoyerConfigProps> = ({
             <span>Véhicule 100 % électrique (majoration de +20 % sur le barème kilométrique)</span>
           </label>
         </div>
+
+        {/* Frais professionnels du Déclarant 2 (pour les couples) */}
+        {isCouple && result.declarant2 && (
+          <div style={{ marginTop: '1.35rem', paddingTop: '1.2rem', borderTop: '1px solid var(--border)' }}>
+            <div className="card-header" style={{ marginBottom: '0.85rem' }}>
+              <div>
+                <h3 className="card-title" style={{ fontSize: '0.96rem' }}>
+                  Déclarant 2 : Abattement 10 % ({formatEur(result.declarant2.abattement10Amount)}) vs
+                  Frais réels ({formatEur(result.declarant2.realExpensesAmount)})
+                </h3>
+              </div>
+              <span
+                className={`pill ${
+                  result.declarant2.recommendedBestMode === 'reels' ? 'pill-success' : ''
+                }`}
+              >
+                Meilleure option D2 :{' '}
+                {result.declarant2.recommendedBestMode === 'reels'
+                  ? `Frais réels (+${formatEur(result.declarant2.potentialSavingsWithBestMode)})`
+                  : `Abattement 10 % (+${formatEur(result.declarant2.potentialSavingsWithBestMode)})`}
+              </span>
+            </div>
+
+            <div className="grid-3" style={{ marginBottom: '1rem' }}>
+              <div className="field">
+                <label htmlFor="d2-expense-mode">Mode de déduction (Déclarant 2)</label>
+                <select
+                  id="d2-expense-mode"
+                  className="select"
+                  value={household.declarant2ExpenseMode}
+                  onChange={(e) =>
+                    onChange({ declarant2ExpenseMode: e.target.value as ExpenseMode })
+                  }
+                >
+                  <option value="auto">Automatique (meilleure option fiscale)</option>
+                  <option value="abattement10">Forcer l’abattement 10 %</option>
+                  <option value="reels">Forcer les frais réels (case 1BK)</option>
+                </select>
+              </div>
+
+              <div className="field">
+                <label htmlFor="d2-km">Kilomètres domicile-travail / an (D2)</label>
+                <input
+                  id="d2-km"
+                  type="text"
+                  inputMode="decimal"
+                  className="input"
+                  value={household.declarant2RealExpenses.annualKm}
+                  onChange={(e) =>
+                    updateRealExpenses(2, {
+                      annualKm: Math.max(0, parseDecimalInput(e.target.value)),
+                    })
+                  }
+                />
+                <span className="field-hint">
+                  Indemnité kilométrique : <strong>{formatEur(mileageD2)}</strong>
+                </span>
+              </div>
+
+              <div className="field">
+                <label htmlFor="d2-cv">Puissance fiscale (CV) (D2)</label>
+                <select
+                  id="d2-cv"
+                  className="select"
+                  value={household.declarant2RealExpenses.fiscalHorsepower}
+                  onChange={(e) =>
+                    updateRealExpenses(2, {
+                      fiscalHorsepower: Number(e.target.value) as 3 | 4 | 5 | 6 | 7,
+                    })
+                  }
+                >
+                  <option value={3}>3 CV et moins</option>
+                  <option value={4}>4 CV</option>
+                  <option value={5}>5 CV</option>
+                  <option value={6}>6 CV</option>
+                  <option value={7}>7 CV et plus</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid-4" style={{ alignItems: 'end' }}>
+              <div className="field">
+                <label htmlFor="d2-meals">Repas / an (D2)</label>
+                <input
+                  id="d2-meals"
+                  type="number"
+                  min={0}
+                  className="input"
+                  value={household.declarant2RealExpenses.mealsCount}
+                  onChange={(e) =>
+                    updateRealExpenses(2, {
+                      mealsCount: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="d2-meal-cost">Surcoût repas (€) (D2)</label>
+                <input
+                  id="d2-meal-cost"
+                  type="text"
+                  inputMode="decimal"
+                  className="input"
+                  value={household.declarant2RealExpenses.mealUnitCost}
+                  onChange={(e) =>
+                    updateRealExpenses(2, {
+                      mealUnitCost: Math.max(0, parseDecimalInput(e.target.value)),
+                    })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="d2-telework">Jours télétravail (D2)</label>
+                <input
+                  id="d2-telework"
+                  type="number"
+                  min={0}
+                  max={250}
+                  className="input"
+                  value={household.declarant2RealExpenses.teleworkDays}
+                  onChange={(e) =>
+                    updateRealExpenses(2, {
+                      teleworkDays: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="d2-other">Autres frais (€) (D2)</label>
+                <input
+                  id="d2-other"
+                  type="text"
+                  inputMode="decimal"
+                  className="input"
+                  value={household.declarant2RealExpenses.otherExpenses}
+                  onChange={(e) =>
+                    updateRealExpenses(2, {
+                      otherExpenses: Math.max(0, parseDecimalInput(e.target.value)),
+                    })
+                  }
+                />
+              </div>
+            </div>
+
+            <div style={{ marginTop: '0.85rem' }}>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={household.declarant2RealExpenses.isElectric}
+                  onChange={(e) => updateRealExpenses(2, { isElectric: e.target.checked })}
+                />
+                <span>Véhicule 100 % électrique (D2 — majoration +20 %)</span>
+              </label>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Déductions, Réductions, Crédits & Avance de janvier */}

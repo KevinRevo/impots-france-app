@@ -391,9 +391,15 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                     </td>
                   </tr>
                 )}
+                {result.otherIncomesSummary.rsuTaxable > 0 && (
+                  <tr>
+                    <td>+ Actions gratuites / RSU imposables (après abattement 50 %)</td>
+                    <td className="num">+ {formatEur(result.otherIncomesSummary.rsuTaxable)}</td>
+                  </tr>
+                )}
                 {result.otherIncomesSummary.capitalTaxableInBareme > 0 && (
                   <tr>
-                    <td>+ Placements au barème (option 2OP)</td>
+                    <td>+ Placements / PV au barème (option 2OP)</td>
                     <td className="num">
                       + {formatEur(result.otherIncomesSummary.capitalTaxableInBareme)}
                     </td>
@@ -401,7 +407,13 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                 )}
                 {result.deductionsRevenuGlobal > 0 && (
                   <tr>
-                    <td>− Déductions du revenu global (PER / pensions)</td>
+                    <td>
+                      − Déductions du revenu global (PER / pensions
+                      {result.otherIncomesSummary.deductibleCsgAmount > 0
+                        ? ` + CSG déductible ${formatEur(result.otherIncomesSummary.deductibleCsgAmount)}`
+                        : ''}
+                      )
+                    </td>
                     <td className="num">− {formatEur(result.deductionsRevenuGlobal)}</td>
                   </tr>
                 )}
@@ -431,8 +443,14 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                 )}
                 {result.otherIncomesSummary.capitalPfuIr > 0 && (
                   <tr>
-                    <td>+ PFU sur placements (12,8 % d’IR)</td>
+                    <td>+ PFU sur placements / PV (12,8 % d’IR)</td>
                     <td className="num">+ {formatEur(result.otherIncomesSummary.capitalPfuIr)}</td>
+                  </tr>
+                )}
+                {result.otherIncomesSummary.bspcePfuIr > 0 && (
+                  <tr>
+                    <td>+ BSPCE au taux forfaitaire (12,8 % d’IR)</td>
+                    <td className="num">+ {formatEur(result.otherIncomesSummary.bspcePfuIr)}</td>
                   </tr>
                 )}
                 {result.creditsDetail.totalAfterCap > 0 && (
@@ -490,6 +508,19 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                     {formatEur(Math.abs(result.soldeAPayer))}
                   </td>
                 </tr>
+                {result.otherIncomesSummary.socialContributions > 0 && (
+                  <tr style={{ background: 'var(--surface-subtle)' }}>
+                    <td>
+                      <em>
+                        Pour mémoire : Prélèvements sociaux (17,2 %) sur foncier / placements /
+                        RSU / BSPCE
+                      </em>
+                    </td>
+                    <td className="num" style={{ fontWeight: 700 }}>
+                      {formatEur(result.otherIncomesSummary.socialContributions)}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
