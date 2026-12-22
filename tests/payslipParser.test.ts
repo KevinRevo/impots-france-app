@@ -1,14 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { parseFrenchPayslipText, parseFrenchNumber } from '../server/payslipParser.js';
+import { parseFrenchPayslipText, parseFrenchNumber } from '../shared/payslipParser.js';
+import { parseFrenchTaxNoticeText } from '../shared/taxNoticeParser.js';
 
-describe('Parseur de fiches de paie françaises', () => {
+describe('Parseur de fiches de paie françaises (multi-logiciels)', () => {
   it('parse correctement les nombres au format français', () => {
     expect(parseFrenchNumber('3 245,67')).toBe(3245.67);
     expect(parseFrenchNumber('12.450,00 €')).toBe(12450);
     expect(parseFrenchNumber('-189,50')).toBe(-189.5);
   });
 
-  it('extrait les champs clés d’un bulletin de paie clarifié (type Silae / PayFit)', () => {
+  it('extrait les champs clés d’un bulletin Silae / PayFit', () => {
     const sampleText = `
       BULLETIN DE PAIE
       Période : 01/11/2026 au 30/11/2026
@@ -37,5 +38,72 @@ describe('Parseur de fiches de paie françaises', () => {
     expect(parsed.entry.cumulPasWithheld).toBe(2917.64);
     expect(parsed.entry.exemptOvertime).toBe(145);
     expect(parsed.entry.netPaid).toBe(2747.16);
+  });
+
+  it('extrait les champs clés d’un bulletin Fonction publique (ENSAP)', () => {
+    const ensapText = `
+      BULLETIN DE PAYE — Décembre 2025
+      Rémunération brute                      2 890,00
+      Montant net imposable                   2 410,20
+      Cumul net imposable                    28 922,40
+      Prélèvement à la source — Taux personnalisé 4,80 %   115,69
+      Cumul prélèvement à la source           1 388,28
+      Net à payer au salarié                  2 294,51
+    `;
+
+    const parsed = parseFrenchPayslipText(ensapText, {
+      declarant: 1,
+      fileName: 'ensap_2025_12.pdf',
+    });
+
+    expect(parsed.confidence).toBe('high');
+    expect(parsed.entry.month).toBe(12);
+    expect(parsed.entry.year).toBe(2025);
+    expect(parsed.entry.netImposable).toBe(2410.2);
+    expect(parsed.entry.cumulNetImposable).toBe(28922.4);
+    expect(parsed.entry.pasRate).toBe(4.8);
+    expect(parsed.entry.pasWithheld).toBe(115.69);
+    expect(parsed.entry.cumulPasWithheld).toBe(1388.28);
+  });
+
+  it('extrait les champs d’un bulletin ADP / Sage avec taux PAS sur une ligne dédiée', () => {
+    const adpText = `
+      BULLETIN DE SALAIRE — Mars 2026
+      Salaire brut                            4 200,00
+      Revenu net imposable                    3 380,00
+      Taux non personnalisé : 9,00 %
+      Net payé en euros                       3 075,80
+    `;
+
+    const parsed = parseFrenchPayslipText(adpText, { declarant: 2, fileName: 'adp_03_2026.pdf' });
+
+    expect(parsed.entry.declarant).toBe(2);
+    expect(parsed.entry.month).toBe(3);
+    expect(parsed.entry.year).toBe(2026);
+    expect(parsed.entry.netImposable).toBe(3380);
+    expect(parsed.entry.pasRate).toBe(9);
+    expect(parsed.entry.pasWithheld).toBe(304.2); // Estimé automatiquement via taux × net imposable
+  });
+});
+
+describe('Parseur d’avis d’impôt sur le revenu (PDF DGFiP)', () => {
+  it('extrait le RFR, le nombre de parts, le taux PAS et le plafond PER', () => {
+    const noticeText = `
+      DIRECTION GÉNÉRALE DES FINANCES PUBLIQUES
+      AVIS D'IMPÔT 2026 sur les revenus de l'année 2025
+      Nombre de parts : 2,50
+      Revenu fiscal de référence : 58 420
+      Taux de prélèvement à la source du foyer : 6,4 %
+      PLAFOND ÉPARGNE RETRAITE
+      Plafond total pour les cotisations versées en 2026 : 14 250   9 810
+    `;
+
+    const parsed = parseFrenchTaxNoticeText(noticeText);
+    expect(parsed.incomeYear).toBe(2025);
+    expect(parsed.parts).toBe(2.5);
+    expect(parsed.rfr).toBe(58420);
+    expect(parsed.pasRate).toBe(6.4);
+    expect(parsed.perCeilingD1).toBe(14250);
+    expect(parsed.perCeilingD2).toBe(9810);
   });
 });

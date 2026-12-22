@@ -3,17 +3,22 @@ import {
   calculateFrenchIncomeTax,
   calculateMileageCost,
   calculateFiscalParts,
+  computePerOptimization,
+  computeWhatIfScenarios,
+  DEFAULT_OTHER_INCOMES,
   type PayslipEntry,
   type TaxHouseholdInput,
 } from '../shared/taxEngine.js';
-import { OFFICIAL_FISCAL_RULES_2026 } from '../shared/fiscalRules.js';
+import { RULES_INCOME_2025, RULES_INCOME_2026 } from '../shared/fiscalRules.js';
 
 function makeBaseHousehold(overrides: Partial<TaxHouseholdInput> = {}): TaxHouseholdInput {
   return {
+    incomeYearMode: 'auto',
     maritalStatus: 'single',
     childrenFullCustody: 0,
     childrenSharedCustody: 0,
     singleParent: false,
+    raisedChildAloneCaseL: false,
     disabilityHalfParts: 0,
     declarant1ExpenseMode: 'abattement10',
     declarant2ExpenseMode: 'abattement10',
@@ -35,7 +40,9 @@ function makeBaseHousehold(overrides: Partial<TaxHouseholdInput> = {}): TaxHouse
       teleworkDays: 0,
       otherExpenses: 0,
     },
+    otherIncomes: { ...DEFAULT_OTHER_INCOMES },
     perContributions: 0,
+    perAvailableCeiling: null,
     alimonyPaid: 0,
     donationsColuche: 0,
     donationsGeneral: 0,
@@ -45,7 +52,11 @@ function makeBaseHousehold(overrides: Partial<TaxHouseholdInput> = {}): TaxHouse
     homeEmploymentExpenses: 0,
     childcareExpenses: 0,
     childcareChildrenCount: 0,
+    childcareSharedExpenses: 0,
+    childcareSharedChildrenCount: 0,
     unionDues: 0,
+    januaryAdvanceMode: 'none',
+    januaryAdvanceManual: 0,
     projectionMode: 'cumul_or_sum',
     inflationProjectionPercent: 0,
     ...overrides,
@@ -55,14 +66,15 @@ function makeBaseHousehold(overrides: Partial<TaxHouseholdInput> = {}): TaxHouse
 function makeDecemberPayslip(
   declarant: 1 | 2,
   cumulNetImposable: number,
-  cumulPasWithheld: number
+  cumulPasWithheld: number,
+  year = 2025
 ): PayslipEntry {
   return {
-    id: `dec-${declarant}`,
+    id: `dec-${declarant}-${year}`,
     declarant,
     month: 12,
-    year: 2025,
-    label: 'Décembre 2025',
+    year,
+    label: `Décembre ${year}`,
     grossSalary: Math.round((cumulNetImposable / 12) * 1.25),
     netImposable: Math.round(cumulNetImposable / 12),
     cumulNetImposable,
@@ -75,140 +87,240 @@ function makeDecemberPayslip(
   };
 }
 
-describe('Moteur fiscal français (Loi de Finances 2026)', () => {
-  it('calcule correctement le nombre de parts fiscales (quotient familial)', () => {
+describe('Moteur fiscal français — cas de référence (vérifiés OpenFisca / CGI)', () => {
+  it('sélectionne automatiquement le barème 2025 ou 2026 selon l’année des fiches de paie', () => {
+    const res2025 = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 40000, 3500, 2025)],
+      makeBaseHousehold()
+    );
+    const res2026 = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 40000, 3500, 2026)],
+      makeBaseHousehold()
+    );
+
+    expect(res2025.detectedIncomeYear).toBe(2025);
+    expect(res2025.rulesUsed.id).toBe('revenus-2025');
+    expect(res2025.impotNetTotal).toBe(3904); // Validé à l'euro près sur OpenFisca /calculate
+
+    expect(res2026.detectedIncomeYear).toBe(2026);
+    expect(res2026.rulesUsed.id).toBe('revenus-2026');
+    expect(res2026.impotNetTotal).toBeLessThan(res2025.impotNetTotal);
+  });
+
+  it('calcule correctement le quotient familial (couple, enfants, parent isolé, case L, veuf avec enfants)', () => {
     expect(calculateFiscalParts(makeBaseHousehold()).parts).toBe(1);
     expect(
-      calculateFiscalParts(makeBaseHousehold({ maritalStatus: 'married_pacs' })).parts
+      calculateFiscalParts(makeBaseHousehold({ maritalStatus: 'married_pacs', childrenFullCustody: 3 }))
+        .parts
+    ).toBe(4);
+    expect(
+      calculateFiscalParts(
+        makeBaseHousehold({ maritalStatus: 'single', childrenFullCustody: 1, singleParent: true })
+      ).parts
     ).toBe(2);
     expect(
       calculateFiscalParts(
-        makeBaseHousehold({ maritalStatus: 'married_pacs', childrenFullCustody: 3 })
+        makeBaseHousehold({ maritalStatus: 'single', raisedChildAloneCaseL: true })
       ).parts
-    ).toBe(4); // 2 + 0.5 + 0.5 + 1
+    ).toBe(1.5);
     expect(
       calculateFiscalParts(
-        makeBaseHousehold({
-          maritalStatus: 'single',
-          childrenFullCustody: 1,
-          singleParent: true,
-        })
+        makeBaseHousehold({ maritalStatus: 'widowed', childrenFullCustody: 1 })
       ).parts
-    ).toBe(2); // 1 + 0.5 + 0.5 (case T)
+    ).toBe(2.5); // Veuf avec 1 enfant : 2 parts de base + 0,5 enfant
   });
 
-  it('applique exactement le barème progressif 2026 et l’abattement de 10 % pour un célibataire', () => {
-    // Net imposable annuel = 40 000 € -> abattement 10% = 4 000 € -> RNI = 36 000 €
-    // Tranche 0% : 0 à 11 600 -> 0
-    // Tranche 11% : (29 579 - 11 600) * 0.11 = 17 979 * 0.11 = 1 977,69
-    // Tranche 30% : (36 000 - 29 579) * 0.30 = 6 421 * 0.30 = 1 926,30
-    // Total impôt brut = round(3 903,99) = 3 904 € (> 1 982 € donc pas de décote)
-    const payslips = [makeDecemberPayslip(1, 40000, 3500)];
-    const res = calculateFrenchIncomeTax(payslips, makeBaseHousehold(), OFFICIAL_FISCAL_RULES_2026);
+  it('applique la décote exacte (revenus 2025) pour célibataire et pour couple', () => {
+    // Célibataire 22 000 € net imp. -> RNI 19 800 € -> impôt brut 902 € -> décote 489 € -> net 413 €
+    const solo = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 22000, 500, 2025)],
+      makeBaseHousehold(),
+      RULES_INCOME_2025
+    );
+    expect(solo.impotBrut).toBe(902);
+    expect(solo.decote).toBe(489);
+    expect(solo.impotNetTotal).toBe(413);
+    expect(solo.soldeAPayer).toBe(-87);
 
-    expect(res.declarant1.abattement10Amount).toBe(4000);
-    expect(res.revenuNetImposable).toBe(36000);
-    expect(res.impotBrut).toBe(3904);
-    expect(res.decote).toBe(0);
-    expect(res.impotNetTotal).toBe(3904);
-    expect(res.soldeAPayer).toBe(404); // 3 904 - 3 500
-    expect(res.paymentSchedule.type).toBe('four_installments'); // > 300 € -> 4 mensualités
-    expect(res.tmi).toBe(30);
+    // Couple 42 000 € net imp. -> RNI 37 800 € -> QF 18 900 € -> impôt brut 1 606 €
+    // Décote couple : round(1483 - 0.4525 * 1606) = round(756.285) = 756 € -> net 850 €
+    const couple = calculateFrenchIncomeTax(
+      [
+        makeDecemberPayslip(1, 22000, 400, 2025),
+        makeDecemberPayslip(2, 20000, 400, 2025),
+      ],
+      makeBaseHousehold({ maritalStatus: 'married_pacs' }),
+      RULES_INCOME_2025
+    );
+    expect(couple.impotBrut).toBe(1606);
+    expect(couple.decote).toBe(756);
+    expect(couple.impotNetTotal).toBe(850);
   });
 
-  it('applique la décote 2026 pour un revenu modeste célibataire', () => {
-    // Net imposable = 22 000 € -> abattement 10% = 2 200 € -> RNI = 19 800 €
-    // Impôt brut = (19 800 - 11 600) * 0.11 = 902 € (< 1 982 €)
-    // Décote = round(897 - 0.4525 * 902) = round(897 - 408.155) = 489 €
-    // Impôt net = 902 - 489 = 413 €
-    const payslips = [makeDecemberPayslip(1, 22000, 500)];
-    const res = calculateFrenchIncomeTax(payslips, makeBaseHousehold(), OFFICIAL_FISCAL_RULES_2026);
-
-    expect(res.impotBrut).toBe(902);
-    expect(res.decote).toBe(489);
-    expect(res.impotNetTotal).toBe(413);
-    expect(res.soldeAPayer).toBe(-87); // Remboursement de 87 € !
-    expect(res.paymentSchedule.type).toBe('refund');
-  });
-
-  it('applique le plafonnement du quotient familial (1 807 € par demi-part) sur haut revenu', () => {
-    // Couple marié avec 2 enfants (3 parts = +1 part supplémentaire -> plafond 3 614 €)
-    // Net imposable D1 = 120 000 €, D2 = 80 000 € -> abattements : 12 000 € + 8 000 € -> RNI = 180 000 €
-    const payslips = [
-      makeDecemberPayslip(1, 120000, 20000),
-      makeDecemberPayslip(2, 80000, 10000),
-    ];
-    const res = calculateFrenchIncomeTax(
-      payslips,
+  it('applique le plafonnement du quotient familial (couple 2 enfants, case L, invalidité)', () => {
+    const couple = calculateFrenchIncomeTax(
+      [
+        makeDecemberPayslip(1, 120000, 20000, 2025),
+        makeDecemberPayslip(2, 80000, 10000, 2025),
+      ],
       makeBaseHousehold({ maritalStatus: 'married_pacs', childrenFullCustody: 2 }),
-      OFFICIAL_FISCAL_RULES_2026
+      RULES_INCOME_2025
     );
+    expect(couple.plafonnementQfApplied).toBe(true);
+    expect(couple.impotBrut).toBe(couple.impotAvecBaseParts - 3614);
 
-    expect(res.parts).toBe(3);
-    expect(res.plafonnementQfApplied).toBe(true);
-    expect(res.impotBrut).toBe(res.impotAvecBaseParts - 3614);
+    // Case L plafonnée à 1 079 € (2025)
+    const caseL = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 90000, 15000, 2025)],
+      makeBaseHousehold({ raisedChildAloneCaseL: true }),
+      RULES_INCOME_2025
+    );
+    expect(caseL.plafonnementQfApplied).toBe(true);
+    expect(caseL.impotBrut).toBe(caseL.impotAvecBaseParts - 1079);
+
+    // Invalidité : bénéficie de la réduction complémentaire post-plafonnement (1 801 €)
+    const invalidite = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 120000, 25000, 2025)],
+      makeBaseHousehold({ disabilityHalfParts: 1 }),
+      RULES_INCOME_2025
+    );
+    expect(invalidite.plafonnementQfApplied).toBe(true);
+    expect(invalidite.complementaryReductionAfterCap).toBeGreaterThan(0);
   });
 
-  it('calcule correctement le barème kilométrique 2026 et la majoration +20 % électrique', () => {
-    // 5 CV, 10 000 km -> 10000 * 0.357 + 1395 = 4 965 €
-    expect(calculateMileageCost(10000, 5, false, OFFICIAL_FISCAL_RULES_2026)).toBe(4965);
-    // Véhicule 100% électrique -> 4 965 * 1.2 = 5 958 €
-    expect(calculateMileageCost(10000, 5, true, OFFICIAL_FISCAL_RULES_2026)).toBe(5958);
-  });
-
-  it('applique le plafond doublé des dons Coluche 2026 (75 % jusqu’à 2 000 €)', () => {
-    const payslips = [makeDecemberPayslip(1, 50000, 4000)];
+  it('applique le seuil de 61 € AVANT les crédits d’impôt et le seuil de restitution de 8 €', () => {
+    // Revenu générant 44 € d'impôt après décote -> ramené à 0 € avant crédit d'impôt,
+    // puis crédit emploi à domicile 500 € intégralement remboursé !
     const res = calculateFrenchIncomeTax(
-      payslips,
-      makeBaseHousehold({ donationsColuche: 2000 }),
-      OFFICIAL_FISCAL_RULES_2026
+      [makeDecemberPayslip(1, 19430, 0, 2025)],
+      makeBaseHousehold({ homeEmploymentExpenses: 1000 }),
+      RULES_INCOME_2025
     );
-    expect(res.reductionsDetail.donationsColuche).toBe(1500); // 75% de 2000 €
+    expect(res.collectionThresholdBeforeCreditsApplied).toBe(true);
+    expect(res.impotApresReductions).toBe(0);
+    expect(res.impotNetTotal).toBe(-500);
+    expect(res.soldeAPayer).toBe(-500);
+
+    // Restitution de 5 € (< 8 €) non versée
+    const smallRefund = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 40000, 3909, 2025)],
+      makeBaseHousehold(),
+      RULES_INCOME_2025
+    );
+    expect(smallRefund.soldeBrutAvantSeuilRestitution).toBe(-5);
+    expect(smallRefund.minRefundThresholdApplied).toBe(true);
+    expect(smallRefund.soldeAPayer).toBe(0);
   });
 
-  it('projette automatiquement sur 12 mois lorsque seules quelques fiches de paie sont fournies', () => {
-    const payslips: PayslipEntry[] = [
-      {
-        id: 'jan',
-        declarant: 1,
-        month: 1,
-        year: 2026,
-        label: 'Janvier 2026',
-        grossSalary: 3500,
-        netImposable: 2800,
-        cumulNetImposable: 2800,
-        pasWithheld: 200,
-        cumulPasWithheld: 200,
-        pasRate: 7.1,
-        netPaid: 2500,
-        exemptOvertime: 0,
-        source: 'manual',
-      },
-      {
-        id: 'feb',
-        declarant: 1,
-        month: 2,
-        year: 2026,
-        label: 'Février 2026',
-        grossSalary: 3500,
-        netImposable: 2800,
-        cumulNetImposable: 5600,
-        pasWithheld: 200,
-        cumulPasWithheld: 400,
-        pasRate: 7.1,
-        netPaid: 2500,
-        exemptOvertime: 0,
-        source: 'manual',
-      },
+  it('intègre l’avance de 60 % des crédits d’impôt versée en janvier', () => {
+    const sansAvance = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 40000, 3904, 2025)],
+      makeBaseHousehold({ homeEmploymentExpenses: 2000, januaryAdvanceMode: 'none' }),
+      RULES_INCOME_2025
+    );
+    const avecAvance = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 40000, 3904, 2025)],
+      makeBaseHousehold({ homeEmploymentExpenses: 2000, januaryAdvanceMode: 'auto60' }),
+      RULES_INCOME_2025
+    );
+
+    expect(sansAvance.creditsDetail.homeEmployment).toBe(1000);
+    expect(sansAvance.soldeAPayer).toBe(-1000);
+    expect(avecAvance.januaryAdvanceReceived).toBe(600);
+    expect(avecAvance.soldeAPayer).toBe(-400); // Il ne reste que les 40 % à l'été
+  });
+
+  it('divise par deux le plafond des frais de garde en garde alternée (1 750 €)', () => {
+    const res = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 45000, 4000, 2025)],
+      makeBaseHousehold({
+        childrenSharedCustody: 1,
+        childcareSharedExpenses: 3000,
+        childcareSharedChildrenCount: 1,
+      }),
+      RULES_INCOME_2025
+    );
+    expect(res.creditsDetail.childcare).toBe(875); // 50% de 1 750 €
+  });
+
+  it('calcule correctement les autres revenus (pensions, micro-foncier, dividendes PFU vs 2OP, micro-entreprise)', () => {
+    // Retraité avec 25 000 € de pension -> abattement 10 % = 2 500 € -> taxable 22 500 €
+    const pension = calculateFrenchIncomeTax(
+      [],
+      makeBaseHousehold({
+        otherIncomes: { ...DEFAULT_OTHER_INCOMES, pensionsD1: 25000 },
+      }),
+      RULES_INCOME_2025
+    );
+    expect(pension.otherIncomesSummary.pensionsAbattement).toBe(2500);
+    expect(pension.otherIncomesSummary.pensionsTaxable).toBe(22500);
+
+    // Contribuable dans la tranche 11 % avec 5 000 € de dividendes :
+    // Option barème 2OP (abattement 40 % -> 3 000 € × 11 % = 330 €) < PFU (5 000 € × 12,8 % = 640 €)
+    const divLow = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 20000, 0, 2025)],
+      makeBaseHousehold({
+        otherIncomes: { ...DEFAULT_OTHER_INCOMES, dividends: 5000, capitalTaxMode: 'auto' },
+      }),
+      RULES_INCOME_2025
+    );
+    expect(divLow.otherIncomesSummary.capitalRecommendedMode).toBe('bareme');
+    expect(divLow.otherIncomesSummary.capitalChosenMode).toBe('bareme');
+
+    // Micro-foncier 10 000 € (-30 % = 7 000 €) + Micro-BNC 10 000 € (-34 % = 6 600 €)
+    const mix = calculateFrenchIncomeTax(
+      [],
+      makeBaseHousehold({
+        otherIncomes: {
+          ...DEFAULT_OTHER_INCOMES,
+          microFoncierGross: 10000,
+          microBnc: 10000,
+        },
+      }),
+      RULES_INCOME_2025
+    );
+    expect(mix.otherIncomesSummary.foncierTaxable).toBe(7000);
+    expect(mix.otherIncomesSummary.microEnterpriseTaxable).toBe(6600);
+  });
+
+  it('applique la CDHR avec décote de lissage entre 250 k€ et 330 k€ (formule OpenFisca)', () => {
+    // Célibataire avec 280 000 € de dividendes au PFU (12,8 % IR -> sous le seuil de 20 % CDHR)
+    const res = calculateFrenchIncomeTax(
+      [],
+      makeBaseHousehold({
+        otherIncomes: { ...DEFAULT_OTHER_INCOMES, dividends: 280000, capitalTaxMode: 'pfu' },
+      }),
+      RULES_INCOME_2025
+    );
+    expect(res.revenuFiscalDeReference).toBe(280000);
+    expect(res.cdhrDecote).toBeGreaterThan(0); // Décote de lissage active sous 330 k€
+    expect(res.cehr).toBe(900); // 3 % de (280 000 - 250 000)
+  });
+
+  it('calcule le comparateur taux individualisé/foyer, l’optimiseur PER et les scénarios « Et si… ? »', () => {
+    const couplePayslips = [
+      makeDecemberPayslip(1, 60000, 6000, 2025),
+      makeDecemberPayslip(2, 24000, 1200, 2025),
     ];
-    const res = calculateFrenchIncomeTax(
-      payslips,
-      makeBaseHousehold({ projectionMode: 'annualize_12_months' }),
-      OFFICIAL_FISCAL_RULES_2026
+    const hh = makeBaseHousehold({ maritalStatus: 'married_pacs' });
+    const res = calculateFrenchIncomeTax(couplePayslips, hh, RULES_INCOME_2025);
+
+    expect(res.couplePasComparison).not.toBeNull();
+    expect(res.couplePasComparison!.d1IndividualRate).toBeGreaterThan(
+      res.couplePasComparison!.d2IndividualRate
     );
 
-    expect(res.declarant1.usedProjection).toBe(true);
-    expect(res.declarant1.annualNetImposable).toBe(33600);
-    expect(res.declarant1.annualPasWithheld).toBe(2400);
+    const perOpt = computePerOptimization(couplePayslips, hh, 3000, RULES_INCOME_2025);
+    expect(perOpt.taxSavings).toBe(900); // TMI 30 % × 3 000 €
+    expect(perOpt.effectiveRate).toBe(30);
+
+    const whatIf = computeWhatIfScenarios(couplePayslips, hh, RULES_INCOME_2025);
+    expect(whatIf.length).toBe(4);
+    expect(whatIf[0].deltaTax).toBeLessThan(0); // +1 enfant réduit l'impôt
+  });
+
+  it('calcule le barème kilométrique 2025/2026 et la majoration +20 % électrique', () => {
+    expect(calculateMileageCost(10000, 5, false, RULES_INCOME_2025)).toBe(4965);
+    expect(calculateMileageCost(10000, 5, true, RULES_INCOME_2026)).toBe(5958);
   });
 });

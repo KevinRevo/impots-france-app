@@ -1,16 +1,59 @@
-import * as pdfjsLib from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   parseFrenchPayslipText,
   type ParsedPayslipResult,
 } from '../../shared/payslipParser';
+import {
+  parseFrenchTaxNoticeText,
+  type ParsedTaxNotice,
+} from '../../shared/taxNoticeParser';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+let pdfjsConfigured = false;
 
-async function extractTextFromPdfFile(file: File): Promise<string> {
+async function getPdfJs() {
+  const pdfjsLib = await import('pdfjs-dist');
+  if (!pdfjsConfigured) {
+    const workerMod = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
+    pdfjsConfigured = true;
+  }
+  return pdfjsLib;
+}
+
+async function runFrenchOcrOnSource(
+  source: HTMLCanvasElement | File,
+  onProgress?: (label: string) => void
+): Promise<string> {
+  onProgress?.('Chargement du moteur OCR français (local dans votre navigateur)…');
+  const { createWorker } = await import('tesseract.js');
+  const worker = await createWorker('fra', undefined, {
+    logger: (m) => {
+      if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+        onProgress?.(`Reconnaissance optique (OCR) : ${Math.round(m.progress * 100)} %`);
+      }
+    },
+  });
+  try {
+    const { data } = await worker.recognize(source);
+    return data.text ?? '';
+  } finally {
+    await worker.terminate();
+  }
+}
+
+async function extractTextFromPdfOrImage(
+  file: File,
+  onProgress?: (label: string) => void
+): Promise<{ text: string; usedOcr: boolean }> {
+  const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name);
+  if (isImage) {
+    const text = await runFrenchOcrOnSource(file, onProgress);
+    return { text, usedOcr: true };
+  }
+
+  onProgress?.(`Lecture du PDF ${file.name}…`);
+  const pdfjsLib = await getPdfJs();
   const buffer = await file.arrayBuffer();
-  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
-  const pdf = await loadingTask.promise;
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
   const pageTexts: string[] = [];
 
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
@@ -35,19 +78,44 @@ async function extractTextFromPdfFile(file: File): Promise<string> {
     pageTexts.push(lines.join('\n'));
   }
 
-  return pageTexts.join('\n');
+  const combinedText = pageTexts.join('\n').trim();
+
+  // Si très peu de texte (PDF scanné), bascule automatique sur l'OCR français
+  if (combinedText.length < 80 && pdf.numPages >= 1 && typeof document !== 'undefined') {
+    onProgress?.(`PDF scanné détecté (${file.name}) : lancement de l’OCR français…`);
+    const page1 = await pdf.getPage(1);
+    const viewport = page1.getViewport({ scale: 2.0 });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      await page1.render({ canvasContext: ctx, viewport, canvas }).promise;
+      const ocrText = await runFrenchOcrOnSource(canvas, onProgress);
+      return { text: ocrText, usedOcr: true };
+    }
+  }
+
+  return { text: combinedText, usedOcr: false };
 }
 
-export async function parsePayslipPdfInBrowser(
+export async function parsePayslipFileInBrowser(
   file: File,
-  declarant: 1 | 2
-): Promise<ParsedPayslipResult> {
+  declarant: 1 | 2,
+  onProgress?: (label: string) => void
+): Promise<ParsedPayslipResult & { usedOcr: boolean }> {
   try {
-    const text = await extractTextFromPdfFile(file);
-    return parseFrenchPayslipText(text, {
+    const { text, usedOcr } = await extractTextFromPdfOrImage(file, onProgress);
+    const parsed = parseFrenchPayslipText(text, {
       declarant,
       fileName: file.name,
     });
+    if (usedOcr) {
+      parsed.warnings.unshift(
+        'Document scanné ou photographié lu par reconnaissance optique (OCR) : vérifiez bien chaque montant avant de valider.'
+      );
+    }
+    return { ...parsed, usedOcr };
   } catch (err) {
     return {
       entry: {
@@ -69,11 +137,20 @@ export async function parsePayslipPdfInBrowser(
       },
       confidence: 'low',
       warnings: [
-        `Impossible de lire le PDF (${file.name}) : ${
-          err instanceof Error ? err.message : 'PDF protégé ou scanné'
+        `Impossible de lire le document (${file.name}) : ${
+          err instanceof Error ? err.message : 'PDF protégé ou illisible'
         }. Saisissez les montants manuellement.`,
       ],
       detectedFields: [],
+      usedOcr: false,
     };
   }
+}
+
+export async function parseTaxNoticeFileInBrowser(
+  file: File,
+  onProgress?: (label: string) => void
+): Promise<ParsedTaxNotice> {
+  const { text } = await extractTextFromPdfOrImage(file, onProgress);
+  return parseFrenchTaxNoticeText(text);
 }

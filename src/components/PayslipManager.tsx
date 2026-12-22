@@ -1,16 +1,24 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  FileCheck2,
   FileText,
   FileUp,
   Plus,
+  ScanLine,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { PayslipEntry } from '../../shared/taxEngine';
-import { formatEurExact, MONTH_LABELS_FR } from '../utils/format';
-import { parsePayslipPdfInBrowser } from '../utils/clientPdfParser';
+import type { ParsedTaxNotice } from '../../shared/taxNoticeParser';
+import { formatEur, formatEurExact, MONTH_LABELS_FR, parseDecimalInput } from '../utils/format';
+import {
+  parsePayslipFileInBrowser,
+  parseTaxNoticeFileInBrowser,
+} from '../utils/clientPdfParser';
 
 interface PayslipManagerProps {
   payslips: PayslipEntry[];
@@ -22,13 +30,15 @@ interface PayslipManagerProps {
   onDeletePayslip: (id: string) => void;
   onClearAll: () => void;
   onLoadDemo: () => void;
+  onApplyTaxNotice: (notice: ParsedTaxNotice) => void;
 }
 
-interface ParseFeedback {
-  fileName: string;
+interface PendingReviewItem {
+  entry: PayslipEntry;
   confidence: 'high' | 'medium' | 'low';
   warnings: string[];
   detectedFields: string[];
+  usedOcr?: boolean;
 }
 
 export const PayslipManager: React.FC<PayslipManagerProps> = ({
@@ -41,15 +51,20 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
   onDeletePayslip,
   onClearAll,
   onLoadDemo,
+  onApplyTaxNotice,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const noticeInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadDeclarant, setUploadDeclarant] = useState<1 | 2>(1);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [feedbacks, setFeedbacks] = useState<ParseFeedback[]>([]);
+  const [pendingReview, setPendingReview] = useState<PendingReviewItem[]>([]);
+  const [noticeResult, setNoticeResult] = useState<ParsedTaxNotice | null>(null);
+  const [isParsingNotice, setIsParsingNotice] = useState(false);
 
-  // Formulaire ajout manuel
+  // Formulaire ajout manuel (accepte virgule ou point)
   const [manualMonth, setManualMonth] = useState<number>(new Date().getMonth() + 1);
   const [manualYear, setManualYear] = useState<number>(2026);
   const [manualDeclarant, setManualDeclarant] = useState<1 | 2>(1);
@@ -59,76 +74,116 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
   const [manualExemptOt, setManualExemptOt] = useState<string>('0');
 
   async function handleFiles(files: FileList | File[]) {
-    const pdfs = Array.from(files).filter(
-      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    const accepted = Array.from(files).filter(
+      (f) =>
+        f.type === 'application/pdf' ||
+        f.type.startsWith('image/') ||
+        /\.(pdf|png|jpe?g|webp)$/i.test(f.name)
     );
-    if (pdfs.length === 0) {
-      setUploadError('Veuillez sélectionner un ou plusieurs fichiers PDF (.pdf).');
+    if (accepted.length === 0) {
+      setUploadError(
+        'Veuillez sélectionner un fichier PDF ou une photo de bulletin (PNG, JPG, WebP).'
+      );
       return;
     }
 
     setUploadError(null);
     setIsUploading(true);
+    setProgressLabel('Analyse en cours…');
     try {
-      let results: {
-        entry: PayslipEntry;
-        confidence: 'high' | 'medium' | 'low';
-        warnings: string[];
-        detectedFields: string[];
-      }[];
+      const results: PendingReviewItem[] = [];
+      for (const file of accepted) {
+        const isImage =
+          file.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name);
 
-      // Essayer d'abord l'API locale si active, sinon analyse 100 % navigateur (GitHub Pages)
-      try {
-        const formData = new FormData();
-        formData.append('declarant', String(uploadDeclarant));
-        for (const file of pdfs) {
+        // Si image ou pas de serveur local : lecture directe dans le navigateur (avec OCR auto si scanné)
+        if (isImage) {
+          results.push(
+            await parsePayslipFileInBrowser(file, uploadDeclarant, setProgressLabel)
+          );
+          continue;
+        }
+
+        let serverParsed: PendingReviewItem | null = null;
+        try {
+          const formData = new FormData();
+          formData.append('declarant', String(uploadDeclarant));
           formData.append('files', file);
+          const res = await fetch('/api/payslips/parse', {
+            method: 'POST',
+            body: formData,
+          });
+          if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+            const data = (await res.json()) as { results: PendingReviewItem[] };
+            if (data.results?.[0] && data.results[0].confidence !== 'low') {
+              serverParsed = data.results[0];
+            }
+          }
+        } catch {
+          // Mode statique (GitHub Pages)
         }
 
-        const res = await fetch('/api/payslips/parse', {
-          method: 'POST',
-          body: formData,
-        });
-
-        if (!res.ok) {
-          throw new Error(`API unavailable (${res.status})`);
+        if (serverParsed) {
+          results.push(serverParsed);
+        } else {
+          results.push(
+            await parsePayslipFileInBrowser(file, uploadDeclarant, setProgressLabel)
+          );
         }
-        const data = (await res.json()) as { results: typeof results };
-        results = data.results;
-      } catch {
-        results = await Promise.all(
-          pdfs.map((file) => parsePayslipPdfInBrowser(file, uploadDeclarant))
-        );
       }
 
-      onAddPayslips(results.map((r) => r.entry));
-      setFeedbacks(
-        results.map((r) => ({
-          fileName: r.entry.fileName ?? r.entry.label,
-          confidence: r.confidence,
-          warnings: r.warnings,
-          detectedFields: r.detectedFields,
-        }))
-      );
+      setPendingReview((prev) => [...prev, ...results]);
     } catch (err) {
       setUploadError(
         err instanceof Error
           ? err.message
-          : 'Erreur inconnue lors de la lecture du PDF.'
+          : 'Erreur inconnue lors de la lecture du document.'
       );
     } finally {
       setIsUploading(false);
+      setProgressLabel(null);
     }
+  }
+
+  async function handleTaxNoticeFile(file: File) {
+    setIsParsingNotice(true);
+    setProgressLabel('Lecture de l’avis d’imposition…');
+    try {
+      const parsed = await parseTaxNoticeFileInBrowser(file, setProgressLabel);
+      setNoticeResult(parsed);
+      if (parsed.perCeilingD1 || parsed.rfr) {
+        onApplyTaxNotice(parsed);
+      }
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Impossible de lire l’avis d’imposition.'
+      );
+    } finally {
+      setIsParsingNotice(false);
+      setProgressLabel(null);
+    }
+  }
+
+  function updatePendingEntry(idx: number, patch: Partial<PayslipEntry>) {
+    setPendingReview((prev) =>
+      prev.map((item, i) =>
+        i === idx ? { ...item, entry: { ...item.entry, ...patch } } : item
+      )
+    );
+  }
+
+  function confirmPendingReview() {
+    if (pendingReview.length === 0) return;
+    onAddPayslips(pendingReview.map((p) => p.entry));
+    setPendingReview([]);
   }
 
   function handleManualAdd(e: React.FormEvent) {
     e.preventDefault();
-    const net = Number(manualNetImposable.replace(',', '.')) || 0;
-    const pas = Number(manualPas.replace(',', '.')) || 0;
-    const cumul = manualCumulNet.trim()
-      ? Number(manualCumulNet.replace(',', '.')) || null
-      : null;
-    const ot = Number(manualExemptOt.replace(',', '.')) || 0;
+    const net = parseDecimalInput(manualNetImposable);
+    const pas = parseDecimalInput(manualPas);
+    const cumul = manualCumulNet.trim() ? parseDecimalInput(manualCumulNet) : null;
+    const ot = parseDecimalInput(manualExemptOt);
 
     const entry: PayslipEntry = {
       id: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -155,23 +210,23 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
 
   return (
     <div className="stack">
-      {/* Zone d'import PDF */}
+      {/* Zone d'import PDF & photos (OCR) */}
       <section className="card">
         <div className="card-header">
           <div>
             <h2 className="card-title">
-              <FileUp size={18} /> Importer vos fiches de paie (PDF)
+              <FileUp size={18} /> Importer vos fiches de paie (PDF ou photo scannée)
             </h2>
             <p className="card-subtitle">
-              Analyse 100 % locale en mémoire (vos PDF ne sont jamais stockés ni envoyés sur
-              Internet). Compatible avec le bulletin de paie clarifié français (Silae, PayFit,
-              ADP, Sage, Cegid, Fonction publique…).
+              Analyse 100 % locale dans votre navigateur (vos documents ne quittent jamais
+              votre appareil). Si un PDF est scanné ou photographié, la reconnaissance optique
+              française (OCR) se lance automatiquement.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             {isCouple && (
               <select
-                aria-label="Déclarant concerné par l’import PDF"
+                aria-label="Déclarant concerné par l’import"
                 className="select"
                 style={{ width: 'auto' }}
                 value={uploadDeclarant}
@@ -182,7 +237,7 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
               </select>
             )}
             <button type="button" className="btn btn-sm" onClick={onLoadDemo}>
-              <Sparkles size={15} /> Charger un exemple (12 mois)
+              <Sparkles size={15} /> Exemple 12 mois (2026)
             </button>
           </div>
         </div>
@@ -191,6 +246,7 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
           className={`dropzone ${isDragging ? 'dragging' : ''}`}
           role="button"
           tabIndex={0}
+          aria-label="Zone de dépôt de fiches de paie PDF ou images"
           onClick={() => fileInputRef.current?.click()}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -214,7 +270,7 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="application/pdf,.pdf"
+            accept="application/pdf,.pdf,image/png,image/jpeg,image/webp"
             multiple
             hidden
             onChange={(e) => {
@@ -227,12 +283,12 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
           <FileText size={32} style={{ color: 'var(--primary)', marginBottom: '0.5rem' }} />
           <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>
             {isUploading
-              ? 'Analyse des bulletins de paie en cours…'
-              : 'Glissez-déposez vos fiches de paie PDF ici ou cliquez pour parcourir'}
+              ? progressLabel ?? 'Analyse en cours…'
+              : 'Glissez-déposez vos fiches de paie (PDF ou photo) ici ou cliquez pour parcourir'}
           </div>
           <p style={{ margin: '0.3rem 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-            Astuce : vous pouvez déposer de 1 à 12 fiches de paie, ou uniquement la fiche de
-            décembre (qui contient le cumul annuel officiel).
+            Silae, PayFit, ADP, Sage, Cegid, Fonction publique (ENSAP)… Les montants extraits
+            sont toujours vérifiés par vous avant d’entrer dans le calcul.
           </p>
         </div>
 
@@ -242,34 +298,254 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
             <span>{uploadError}</span>
           </div>
         )}
+      </section>
 
-        {feedbacks.length > 0 && (
-          <div className="stack" style={{ marginTop: '0.9rem', gap: '0.55rem' }}>
-            {feedbacks.map((fb, idx) => (
-              <div
-                key={idx}
-                className={`alert ${
-                  fb.confidence === 'high' ? 'alert-success' : 'alert-warning'
-                }`}
+      {/* Écran de contrôle avant validation (#13) */}
+      {pendingReview.length > 0 && (
+        <section
+          className="card"
+          aria-label="Contrôle des fiches importées avant validation"
+          style={{ borderColor: 'var(--primary)', borderWidth: 2 }}
+        >
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">
+                <FileCheck2 size={18} /> Contrôle avant ajout ({pendingReview.length} fiche
+                {pendingReview.length > 1 ? 's' : ''})
+              </h2>
+              <p className="card-subtitle">
+                Vérifiez ou corrigez les montants détectés ci-dessous, puis cliquez sur
+                « Valider et ajouter au calcul ».
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setPendingReview([])}
               >
-                {fb.confidence === 'high' ? (
-                  <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-                ) : (
-                  <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                <X size={15} /> Annuler
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={confirmPendingReview}
+              >
+                <Check size={15} /> Valider et ajouter au calcul
+              </button>
+            </div>
+          </div>
+
+          <div className="stack" style={{ gap: '0.85rem' }}>
+            {pendingReview.map((item, idx) => (
+              <div key={item.entry.id} className="news-card">
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <strong>{item.entry.fileName ?? item.entry.label}</strong>
+                    <span
+                      className={`pill ${
+                        item.confidence === 'high'
+                          ? 'pill-success'
+                          : item.confidence === 'medium'
+                          ? 'pill-warning'
+                          : 'pill-danger'
+                      }`}
+                    >
+                      {item.confidence === 'high'
+                        ? 'Confiance élevée'
+                        : item.confidence === 'medium'
+                        ? 'À vérifier'
+                        : 'Lecture incomplète'}
+                    </span>
+                    {item.usedOcr && (
+                      <span className="pill">
+                        <ScanLine size={12} /> Lu par OCR
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={() =>
+                      setPendingReview((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                  >
+                    <Trash2 size={14} /> Ignorer
+                  </button>
+                </div>
+
+                {item.detectedFields.length > 0 && (
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    Champs repérés : {item.detectedFields.join(' · ')}
+                  </div>
                 )}
-                <div>
-                  <strong>{fb.fileName}</strong> — Détection :{' '}
-                  {fb.detectedFields.length > 0
-                    ? fb.detectedFields.join(', ')
-                    : 'aucun champ standard détecté'}
-                  {fb.warnings.map((w, wi) => (
-                    <div key={wi} style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
-                      {w}
+
+                {item.warnings.map((w, wi) => (
+                  <div key={wi} className="alert alert-warning" style={{ padding: '0.55rem 0.75rem' }}>
+                    <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                    <span>{w}</span>
+                  </div>
+                ))}
+
+                <div className="grid-4">
+                  <div className="field">
+                    <label>Mois / Année</label>
+                    <div style={{ display: 'flex', gap: '0.35rem' }}>
+                      <select
+                        className="select"
+                        value={item.entry.month}
+                        onChange={(e) => {
+                          const m = Number(e.target.value);
+                          updatePendingEntry(idx, {
+                            month: m,
+                            label: `${MONTH_LABELS_FR[m - 1]} ${item.entry.year}`,
+                          });
+                        }}
+                      >
+                        {MONTH_LABELS_FR.map((m, mi) => (
+                          <option key={m} value={mi + 1}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        className="input"
+                        style={{ width: 82 }}
+                        value={item.entry.year}
+                        onChange={(e) => {
+                          const y = Number(e.target.value) || 2026;
+                          updatePendingEntry(idx, {
+                            year: y,
+                            label: `${MONTH_LABELS_FR[item.entry.month - 1]} ${y}`,
+                          });
+                        }}
+                      />
                     </div>
-                  ))}
+                  </div>
+
+                  <div className="field">
+                    <label>Net imposable (€)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="input"
+                      value={item.entry.netImposable}
+                      onChange={(e) =>
+                        updatePendingEntry(idx, {
+                          netImposable: parseDecimalInput(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Cumul net imposable (€)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="input"
+                      placeholder="Optionnel"
+                      value={item.entry.cumulNetImposable ?? ''}
+                      onChange={(e) =>
+                        updatePendingEntry(idx, {
+                          cumulNetImposable: e.target.value.trim()
+                            ? parseDecimalInput(e.target.value)
+                            : null,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>PAS prélevé (€)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="input"
+                      value={item.entry.pasWithheld}
+                      onChange={(e) =>
+                        updatePendingEntry(idx, {
+                          pasWithheld: parseDecimalInput(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
                 </div>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* Import de l'avis d'imposition précédent (#18) */}
+      <section className="card">
+        <div className="card-header" style={{ marginBottom: noticeResult ? '0.9rem' : 0 }}>
+          <div>
+            <h2 className="card-title">
+              <FileCheck2 size={18} /> Importer votre avis d’impôt précédent (PDF)
+            </h2>
+            <p className="card-subtitle">
+              Récupère automatiquement votre <strong>plafond épargne retraite (PER)</strong>,
+              votre revenu fiscal de référence et votre taux de prélèvement à la source.
+            </p>
+          </div>
+          <div>
+            <input
+              ref={noticeInputRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) {
+                  void handleTaxNoticeFile(f);
+                  e.target.value = '';
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={isParsingNotice}
+              onClick={() => noticeInputRef.current?.click()}
+            >
+              <FileUp size={15} />{' '}
+              {isParsingNotice ? 'Lecture en cours…' : 'Choisir mon avis d’impôt (PDF)'}
+            </button>
+          </div>
+        </div>
+
+        {noticeResult && (
+          <div
+            className={`alert ${
+              noticeResult.detectedFields.length > 0 ? 'alert-success' : 'alert-warning'
+            }`}
+          >
+            <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              {noticeResult.detectedFields.length > 0 ? (
+                <>
+                  <strong>Avis d’impôt analysé :</strong>{' '}
+                  {noticeResult.rfr ? `RFR ${formatEur(noticeResult.rfr)}` : ''}
+                  {noticeResult.parts ? ` · ${noticeResult.parts} part(s)` : ''}
+                  {noticeResult.pasRate !== null ? ` · Taux PAS ${noticeResult.pasRate} %` : ''}
+                  {noticeResult.perCeilingD1
+                    ? ` · Plafond PER appliqué (${formatEur(noticeResult.perCeilingD1)})`
+                    : ''}
+                </>
+              ) : (
+                noticeResult.warnings[0]
+              )}
+            </div>
           </div>
         )}
       </section>
@@ -283,7 +559,7 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                 <Plus size={18} /> Ajouter une fiche manuellement
               </h2>
               <p className="card-subtitle">
-                Utile pour un PDF scanné ou pour simuler rapidement une rémunération mensuelle.
+                Vous pouvez saisir les montants avec une virgule ou un point (ex. 2 950,40).
               </p>
             </div>
           </div>
@@ -337,8 +613,8 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                 <label htmlFor="m-net">Net imposable du mois (€)</label>
                 <input
                   id="m-net"
-                  type="number"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   className="input"
                   value={manualNetImposable}
                   onChange={(e) => setManualNetImposable(e.target.value)}
@@ -349,8 +625,8 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                 <label htmlFor="m-pas">Prélèvement à la source (€)</label>
                 <input
                   id="m-pas"
-                  type="number"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   className="input"
                   value={manualPas}
                   onChange={(e) => setManualPas(e.target.value)}
@@ -364,10 +640,10 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                 <label htmlFor="m-cumul">Cumul net imposable (optionnel)</label>
                 <input
                   id="m-cumul"
-                  type="number"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   className="input"
-                  placeholder="Ex: 35 400 (fiche de déc.)"
+                  placeholder="Ex. 35 400"
                   value={manualCumulNet}
                   onChange={(e) => setManualCumulNet(e.target.value)}
                 />
@@ -376,8 +652,8 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                 <label htmlFor="m-ot">Heures sup exonérées (€)</label>
                 <input
                   id="m-ot"
-                  type="number"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   className="input"
                   value={manualExemptOt}
                   onChange={(e) => setManualExemptOt(e.target.value)}
@@ -398,8 +674,8 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
             <div>
               <h2 className="card-title">Méthode d’annualisation</h2>
               <p className="card-subtitle">
-                Comment calculer votre revenu annuel si vous n’avez pas encore les 12 fiches de
-                l’année ?
+                Comment estimer l’année complète si toutes les fiches ne sont pas encore
+                disponibles ?
               </p>
             </div>
           </div>
@@ -419,9 +695,9 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                   Projection automatique sur 12 mois (recommandé en cours d’année)
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Extrapole sur une année complète à partir de votre dernier cumul mensuel (ou
-                  de la moyenne des fiches importées). Si la fiche de décembre est présente, le
-                  cumul officiel de décembre est utilisé directement.
+                  Extrapole sur une année complète à partir du dernier cumul (ou de la moyenne
+                  des fiches). Dès que la fiche de décembre est présente, son cumul annuel est
+                  utilisé directement.
                 </div>
               </div>
             </label>
@@ -441,8 +717,7 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                   Somme exacte des fiches uniquement (année incomplète / CDD)
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  N’extrapole pas sur 12 mois : additionne strictement les fiches présentes (ou
-                  utilise le cumul annuel si une seule fiche contient le cumul).
+                  Additionne strictement les fiches enregistrées sans extrapoler sur 12 mois.
                 </div>
               </div>
             </label>
@@ -450,16 +725,13 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
         </section>
       </div>
 
-      {/* Tableau des fiches importées */}
+      {/* Tableau des fiches enregistrées */}
       <section className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">
-              Fiches de paie enregistrées ({payslips.length})
-            </h2>
+            <h2 className="card-title">Fiches de paie enregistrées ({payslips.length})</h2>
             <p className="card-subtitle">
-              Tous les montants sont modifiables directement dans le tableau ; le calcul fiscal
-              se met à jour instantanément.
+              Tous les montants restent modifiables directement dans le tableau.
             </p>
           </div>
           {payslips.length > 0 && (
@@ -471,8 +743,8 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
 
         {sorted.length === 0 ? (
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
-            Aucune fiche de paie pour le moment. Importez un PDF ci-dessus ou cliquez sur
-            « Charger un exemple ».
+            Aucune fiche de paie pour le moment. Importez un PDF / une photo ci-dessus ou
+            cliquez sur « Exemple 12 mois (2026) ».
           </p>
         ) : (
           <div className="table-wrap">
@@ -520,30 +792,30 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                     )}
                     <td className="num">
                       <input
-                        type="number"
-                        step="0.01"
+                        type="text"
+                        inputMode="decimal"
                         aria-label={`Net imposable ${p.label}`}
                         className="inline-num-input"
                         value={p.netImposable}
                         onChange={(e) =>
                           onUpdatePayslip(p.id, {
-                            netImposable: Number(e.target.value) || 0,
+                            netImposable: parseDecimalInput(e.target.value),
                           })
                         }
                       />
                     </td>
                     <td className="num">
                       <input
-                        type="number"
-                        step="0.01"
+                        type="text"
+                        inputMode="decimal"
                         aria-label={`Cumul net imposable ${p.label}`}
                         className="inline-num-input"
                         placeholder="—"
                         value={p.cumulNetImposable ?? ''}
                         onChange={(e) =>
                           onUpdatePayslip(p.id, {
-                            cumulNetImposable: e.target.value
-                              ? Number(e.target.value)
+                            cumulNetImposable: e.target.value.trim()
+                              ? parseDecimalInput(e.target.value)
                               : null,
                           })
                         }
@@ -551,35 +823,35 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                     </td>
                     <td className="num">
                       <input
-                        type="number"
-                        step="0.01"
+                        type="text"
+                        inputMode="decimal"
                         aria-label={`PAS prélevé ${p.label}`}
                         className="inline-num-input"
                         value={p.pasWithheld}
                         onChange={(e) =>
                           onUpdatePayslip(p.id, {
-                            pasWithheld: Number(e.target.value) || 0,
+                            pasWithheld: parseDecimalInput(e.target.value),
                           })
                         }
                       />
                     </td>
                     <td className="num">
                       <input
-                        type="number"
-                        step="0.01"
+                        type="text"
+                        inputMode="decimal"
                         aria-label={`Heures sup exonérées ${p.label}`}
                         className="inline-num-input"
                         value={p.exemptOvertime}
                         onChange={(e) =>
                           onUpdatePayslip(p.id, {
-                            exemptOvertime: Number(e.target.value) || 0,
+                            exemptOvertime: parseDecimalInput(e.target.value),
                           })
                         }
                       />
                     </td>
                     <td>
                       <span className="pill" style={{ fontSize: '0.72rem' }}>
-                        {p.source === 'pdf' ? 'PDF' : p.source === 'demo' ? 'Démo' : 'Manuel'}
+                        {p.source === 'pdf' ? 'PDF/OCR' : p.source === 'demo' ? 'Démo' : 'Manuel'}
                       </span>
                     </td>
                     <td>
@@ -587,6 +859,7 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                         type="button"
                         className="btn btn-sm btn-danger"
                         title="Supprimer cette fiche"
+                        aria-label={`Supprimer ${p.label}`}
                         onClick={() => onDeletePayslip(p.id)}
                       >
                         <Trash2 size={14} />

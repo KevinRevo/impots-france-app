@@ -1,4 +1,8 @@
-import type { PayslipEntry, TaxHouseholdInput } from '../../shared/taxEngine';
+import {
+  DEFAULT_OTHER_INCOMES,
+  type PayslipEntry,
+  type TaxHouseholdInput,
+} from '../../shared/taxEngine';
 
 export function formatEur(value: number): string {
   return new Intl.NumberFormat('fr-FR', {
@@ -27,6 +31,13 @@ export function formatDateFr(iso: string): string {
   }).format(d);
 }
 
+/** Accepte la saisie française avec virgule ou espace (ex. "2 950,40") */
+export function parseDecimalInput(raw: string): number {
+  const normalized = raw.replace(/[\s\u00A0\u202F€]/g, '').replace(',', '.');
+  const num = Number(normalized);
+  return Number.isFinite(num) ? num : 0;
+}
+
 export const MONTH_LABELS_FR = [
   'Janvier',
   'Février',
@@ -43,10 +54,12 @@ export const MONTH_LABELS_FR = [
 ];
 
 export const DEFAULT_HOUSEHOLD: TaxHouseholdInput = {
+  incomeYearMode: 'auto',
   maritalStatus: 'single',
   childrenFullCustody: 0,
   childrenSharedCustody: 0,
   singleParent: false,
+  raisedChildAloneCaseL: false,
   disabilityHalfParts: 0,
   declarant1ExpenseMode: 'auto',
   declarant2ExpenseMode: 'auto',
@@ -68,7 +81,9 @@ export const DEFAULT_HOUSEHOLD: TaxHouseholdInput = {
     teleworkDays: 0,
     otherExpenses: 0,
   },
+  otherIncomes: { ...DEFAULT_OTHER_INCOMES },
   perContributions: 0,
+  perAvailableCeiling: null,
   alimonyPaid: 0,
   donationsColuche: 0,
   donationsGeneral: 0,
@@ -78,7 +93,11 @@ export const DEFAULT_HOUSEHOLD: TaxHouseholdInput = {
   homeEmploymentExpenses: 0,
   childcareExpenses: 0,
   childcareChildrenCount: 0,
+  childcareSharedExpenses: 0,
+  childcareSharedChildrenCount: 0,
   unionDues: 0,
+  januaryAdvanceMode: 'none',
+  januaryAdvanceManual: 0,
   projectionMode: 'annualize_12_months',
   inflationProjectionPercent: 0,
 };
@@ -89,11 +108,10 @@ export function createDemoPayslips(year = 2026): PayslipEntry[] {
   let cumulPas = 0;
 
   for (let m = 1; m <= 12; m++) {
-    // Prime de fin d'année / 13e mois partiel en décembre
     const bonus = m === 12 ? 1500 : m === 6 ? 500 : 0;
     const grossSalary = 3650 + bonus;
     const netImposable = Math.round((2940 + bonus * 0.8) * 100) / 100;
-    const pasRate = m <= 8 ? 7.2 : 7.8; // Changement de taux PAS en septembre
+    const pasRate = m <= 8 ? 7.2 : 7.8;
     const pasWithheld = Math.round(netImposable * (pasRate / 100) * 100) / 100;
     const exemptOvertime = m % 3 === 0 ? 120 : 0;
     const netPaid = Math.round((netImposable - pasWithheld - 85 + exemptOvertime) * 100) / 100;

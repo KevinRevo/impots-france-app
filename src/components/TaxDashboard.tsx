@@ -1,20 +1,32 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
   Calendar,
   CheckCircle2,
+  ExternalLink,
   FileUp,
   Info,
+  PiggyBank,
   Scale,
+  Sparkles,
   TrendingUp,
+  Users,
 } from 'lucide-react';
-import type { TaxCalculationResult } from '../../shared/taxEngine';
+import {
+  computePerOptimization,
+  computeWhatIfScenarios,
+  type PayslipEntry,
+  type TaxCalculationResult,
+  type TaxHouseholdInput,
+} from '../../shared/taxEngine';
 import { formatEur } from '../utils/format';
 
 interface TaxDashboardProps {
   result: TaxCalculationResult;
+  payslips: PayslipEntry[];
+  household: TaxHouseholdInput;
   hasPayslips: boolean;
   onGoToPayslips: () => void;
   onLoadDemo: () => void;
@@ -22,6 +34,8 @@ interface TaxDashboardProps {
 
 export const TaxDashboard: React.FC<TaxDashboardProps> = ({
   result,
+  payslips,
+  household,
   hasPayslips,
   onGoToPayslips,
   onLoadDemo,
@@ -30,6 +44,18 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
   const isPay = result.soldeAPayer > 0;
   const verdictClass = isPay ? 'pay' : isRefund ? 'refund' : 'neutral';
 
+  const [perTestAmount, setPerTestAmount] = useState<number>(2000);
+
+  const perOpt = useMemo(
+    () => computePerOptimization(payslips, household, perTestAmount, result.rulesUsed),
+    [payslips, household, perTestAmount, result.rulesUsed]
+  );
+
+  const whatIf = useMemo(
+    () => computeWhatIfScenarios(payslips, household, result.rulesUsed),
+    [payslips, household, result.rulesUsed]
+  );
+
   const maxBracketTax = Math.max(
     1,
     ...result.bracketBreakdown.map((b) => b.totalTaxInBracket)
@@ -37,13 +63,24 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
 
   return (
     <div className="stack">
+      {/* Statut du barème actif (honnêteté officiel vs provisoire) */}
+      {result.rulesUsed.status === 'provisoire' && (
+        <div className="alert alert-warning">
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Barème provisoire ({result.rulesUsed.label}) :</strong>{' '}
+            {result.rulesUsed.statusNote}
+          </div>
+        </div>
+      )}
+
       {!hasPayslips && (
         <div className="alert alert-info">
           <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div style={{ flex: 1 }}>
             <strong>Aucune fiche de paie importée pour l’instant.</strong> Déposez vos
-            bulletins de paie PDF (ou saisissez vos montants) pour obtenir votre calcul légal
-            exact de l’impôt à payer l’année suivante.
+            bulletins (PDF ou photo scannée) ou chargez un exemple pour estimer votre solde
+            d’impôt de l’année suivante.
             <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.7rem', flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={onGoToPayslips}>
                 <FileUp size={15} /> Importer mes fiches de paie
@@ -56,15 +93,38 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
         </div>
       )}
 
-      {/* Hero Verdict */}
+      {/* Alerte de modulation du taux PAS (#17) */}
+      {hasPayslips && result.pasAlert.level !== 'ok' && (
+        <div
+          className={`alert ${
+            result.pasAlert.level === 'too_low' ? 'alert-warning' : 'alert-info'
+          }`}
+        >
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div style={{ flex: 1 }}>
+            <strong>Alerte prélèvement à la source :</strong> {result.pasAlert.message}{' '}
+            <a
+              href="https://www.impots.gouv.fr/accueil"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ fontWeight: 700 }}
+            >
+              Moduler sur impots.gouv.fr{' '}
+              <ExternalLink size={12} style={{ verticalAlign: 'middle' }} />
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* Verdict principal */}
       <section className={`hero-verdict ${verdictClass}`} aria-label="Résultat fiscal annuel">
         <div>
           <p className="hero-label">
             {isPay
-              ? 'Solde d’impôt restant à payer l’année suivante (N+1)'
+              ? `Solde d’impôt restant à payer (déclaration ${result.rulesUsed.declarationYear})`
               : isRefund
-              ? 'Remboursement attendu de la DGFiP l’année suivante (N+1)'
-              : 'Solde d’impôt estimé pour l’année suivante (N+1)'}
+              ? `Remboursement d’été attendu (déclaration ${result.rulesUsed.declarationYear})`
+              : `Solde d’impôt estimé (déclaration ${result.rulesUsed.declarationYear})`}
           </p>
           <p className={`hero-amount ${verdictClass}`}>
             {isRefund ? '+ ' : ''}
@@ -81,7 +141,7 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
               </>
             ) : isRefund ? (
               <>
-                <ArrowDownRight size={14} /> Trop-perçu remboursé
+                <ArrowDownRight size={14} /> Remboursement attendu
               </>
             ) : (
               <>
@@ -90,8 +150,8 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
             )}
           </span>
           <span className="pill">
-            <Scale size={14} /> {result.parts} part{result.parts > 1 ? 's' : ''} fiscale
-            {result.parts > 1 ? 's' : ''} • TMI {result.tmi} %
+            <Scale size={14} /> {result.parts} part{result.parts > 1 ? 's' : ''} • TMI{' '}
+            {result.tmi} %
           </span>
           {result.declarant1.usedProjection && (
             <span className="pill pill-warning">
@@ -115,7 +175,7 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
           <p className="kpi-label">Déjà prélevé à la source (PAS)</p>
           <p className="kpi-value">{formatEur(result.totalPasAlreadyPaid)}</p>
           <p className="kpi-sub">
-            Taux PAS idéal estimé : <strong>{result.recommendedPasRate} %</strong>
+            Taux PAS recommandé : <strong>{result.recommendedPasRate} %</strong>
           </p>
         </div>
 
@@ -131,43 +191,54 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
           <p className="kpi-label">Revenu fiscal de référence (RFR)</p>
           <p className="kpi-value">{formatEur(result.revenuFiscalDeReference)}</p>
           <p className="kpi-sub">
-            Déduction frais :{' '}
-            <strong>
-              {formatEur(
-                result.declarant1.appliedDeduction +
-                  (result.declarant2?.appliedDeduction ?? 0)
-              )}
-            </strong>
+            {result.januaryAdvanceReceived > 0
+              ? `Avance janvier : ${formatEur(result.januaryAdvanceReceived)}`
+              : `Frais déduits : ${formatEur(
+                  result.declarant1.appliedDeduction +
+                    (result.declarant2?.appliedDeduction ?? 0)
+                )}`}
           </p>
         </div>
       </section>
 
-      {/* Alertes intelligentes */}
+      {/* Alertes légales */}
       {(result.plafonnementQfApplied ||
-        result.collectionThresholdApplied ||
+        result.collectionThresholdBeforeCreditsApplied ||
+        result.collectionThresholdAfterCreditsApplied ||
+        result.minRefundThresholdApplied ||
         result.creditsDetail.nichesCapApplied ||
         result.cehr > 0 ||
         result.cdhr > 0) && (
-        <div className="stack" style={{ gap: '0.7rem' }}>
+        <div className="stack" style={{ gap: '0.65rem' }}>
           {result.plafonnementQfApplied && (
             <div className="alert alert-warning">
               <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong>Plafonnement du quotient familial appliqué :</strong> l’avantage fiscal
-                lié à vos demi-parts supplémentaires dépasse le plafond légal (
-                {formatEur(result.rulesUsed.quotientFamilial.capPerHalfPart)} / demi-part).
-                L’impôt brut est majoré de{' '}
-                <strong>{formatEur(result.plafonnementQfGainCappedBy)}</strong>.
+                <strong>Plafonnement du quotient familial :</strong> l’avantage de vos
+                demi-parts supplémentaires dépasse le plafond légal (gain plafonné de{' '}
+                <strong>{formatEur(result.plafonnementQfGainCappedBy)}</strong>
+                {result.complementaryReductionAfterCap > 0
+                  ? `, atténué par ${formatEur(result.complementaryReductionAfterCap)} de réduction complémentaire`
+                  : ''}
+                ).
               </div>
             </div>
           )}
-          {result.collectionThresholdApplied && (
+          {result.collectionThresholdBeforeCreditsApplied && (
             <div className="alert alert-success">
               <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong>Seuil de mise en recouvrement (CGI art. 1657) :</strong> votre impôt
-                étant inférieur à {result.rulesUsed.collectionThreshold} €, il n’est pas mis en
-                recouvrement (ramené à 0 €).
+                <strong>Seuil de 61 € (CGI art. 1657) :</strong> votre impôt avant crédits
+                d’impôt est inférieur à 61 € et n’est pas mis en recouvrement.
+              </div>
+            </div>
+          )}
+          {result.minRefundThresholdApplied && (
+            <div className="alert alert-info">
+              <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <strong>Seuil de restitution de 8 € :</strong> les remboursements strictement
+                inférieurs à 8 € ne sont pas versés par la DGFiP.
               </div>
             </div>
           )}
@@ -175,9 +246,7 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
             <div className="alert alert-warning">
               <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong>Plafonnement global des niches fiscales atteint :</strong> vos crédits
-                d’impôt (emploi à domicile + garde d’enfants) sont plafonnés à{' '}
-                {formatEur(result.rulesUsed.creditsAndReductions.globalNichesCap)} par an.
+                <strong>Plafonnement global des niches fiscales (10 000 €) atteint.</strong>
               </div>
             </div>
           )}
@@ -185,10 +254,14 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
             <div className="alert alert-warning">
               <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong>Contributions hauts revenus applicables :</strong>{' '}
+                <strong>Contributions hauts revenus :</strong>{' '}
                 {result.cehr > 0 && `CEHR : ${formatEur(result.cehr)}. `}
                 {result.cdhr > 0 &&
-                  `CDHR (Loi de Finances 2026 — taux minimal 20 %) : ${formatEur(result.cdhr)}.`}
+                  `CDHR (impôt minimal 20 %${
+                    result.cdhrDecote > 0
+                      ? `, après décote de lissage de ${formatEur(result.cdhrDecote)}`
+                      : ''
+                  }) : ${formatEur(result.cdhr)}.`}
               </div>
             </div>
           )}
@@ -202,8 +275,8 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
             <div>
               <h2 className="card-title">Décomposition par tranche du barème</h2>
               <p className="card-subtitle">
-                Appliqué à votre quotient familial de {formatEur(result.quotientFamilial)} (pour
-                1 part), puis multiplié par {result.parts} part{result.parts > 1 ? 's' : ''}.
+                Quotient familial de {formatEur(result.quotientFamilial)} pour 1 part,
+                multiplié par {result.parts} part{result.parts > 1 ? 's' : ''}.
               </p>
             </div>
           </div>
@@ -240,7 +313,7 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
           {result.paymentSchedule.installments.length > 0 && (
             <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
               <h3 className="card-title" style={{ fontSize: '0.94rem', marginBottom: '0.6rem' }}>
-                <Calendar size={16} /> Échéancier prévisionnel DGFiP (N+1)
+                <Calendar size={16} /> Échéancier prévisionnel ({result.rulesUsed.declarationYear})
               </h3>
               <div className="table-wrap">
                 <table className="data-table">
@@ -268,7 +341,6 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
           )}
         </section>
 
-        {/* Cascade de calcul légal */}
         <section className="card">
           <div className="card-header">
             <div>
@@ -281,30 +353,16 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
             <table className="data-table">
               <tbody>
                 <tr>
-                  <td>Salaires nets imposables (Déclarant 1)</td>
-                  <td className="num">{formatEur(result.declarant1.annualNetImposable)}</td>
-                </tr>
-                {result.declarant2 && (
-                  <tr>
-                    <td>Salaires nets imposables (Déclarant 2)</td>
-                    <td className="num">{formatEur(result.declarant2.annualNetImposable)}</td>
-                  </tr>
-                )}
-                <tr>
-                  <td>
-                    − Déduction frais pro (
-                    {result.declarant1.chosenExpenseMode === 'reels'
-                      ? 'Frais réels'
-                      : 'Abattement 10 %'}
-                    {result.declarant2
-                      ? ` / ${
-                          result.declarant2.chosenExpenseMode === 'reels'
-                            ? 'Frais réels'
-                            : '10 %'
-                        }`
-                      : ''}
-                    )
+                  <td>Salaires &amp; remplacement (D1{result.declarant2 ? ' + D2' : ''})</td>
+                  <td className="num">
+                    {formatEur(
+                      result.declarant1.annualNetImposable +
+                        (result.declarant2?.annualNetImposable ?? 0)
+                    )}
                   </td>
+                </tr>
+                <tr>
+                  <td>− Frais professionnels déduits</td>
                   <td className="num">
                     −{' '}
                     {formatEur(
@@ -313,6 +371,34 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                     )}
                   </td>
                 </tr>
+                {result.otherIncomesSummary.pensionsTaxable > 0 && (
+                  <tr>
+                    <td>+ Pensions imposables (après abattement 10 %)</td>
+                    <td className="num">+ {formatEur(result.otherIncomesSummary.pensionsTaxable)}</td>
+                  </tr>
+                )}
+                {result.otherIncomesSummary.foncierTaxable > 0 && (
+                  <tr>
+                    <td>+ Revenus fonciers imposables</td>
+                    <td className="num">+ {formatEur(result.otherIncomesSummary.foncierTaxable)}</td>
+                  </tr>
+                )}
+                {result.otherIncomesSummary.microEnterpriseTaxable > 0 && (
+                  <tr>
+                    <td>+ Revenus micro-entreprise imposables</td>
+                    <td className="num">
+                      + {formatEur(result.otherIncomesSummary.microEnterpriseTaxable)}
+                    </td>
+                  </tr>
+                )}
+                {result.otherIncomesSummary.capitalTaxableInBareme > 0 && (
+                  <tr>
+                    <td>+ Placements au barème (option 2OP)</td>
+                    <td className="num">
+                      + {formatEur(result.otherIncomesSummary.capitalTaxableInBareme)}
+                    </td>
+                  </tr>
+                )}
                 {result.deductionsRevenuGlobal > 0 && (
                   <tr>
                     <td>− Déductions du revenu global (PER / pensions)</td>
@@ -329,7 +415,7 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                 </tr>
                 {result.decote > 0 && (
                   <tr>
-                    <td>− Décote (CGI art. 197 I-4)</td>
+                    <td>− Décote</td>
                     <td className="num" style={{ color: 'var(--success)' }}>
                       − {formatEur(result.decote)}
                     </td>
@@ -337,15 +423,21 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                 )}
                 {result.reductionsDetail.total > 0 && (
                   <tr>
-                    <td>− Réductions d’impôt (dons, scolarité)</td>
+                    <td>− Réductions d’impôt</td>
                     <td className="num" style={{ color: 'var(--success)' }}>
                       − {formatEur(result.reductionsDetail.total)}
                     </td>
                   </tr>
                 )}
+                {result.otherIncomesSummary.capitalPfuIr > 0 && (
+                  <tr>
+                    <td>+ PFU sur placements (12,8 % d’IR)</td>
+                    <td className="num">+ {formatEur(result.otherIncomesSummary.capitalPfuIr)}</td>
+                  </tr>
+                )}
                 {result.creditsDetail.totalAfterCap > 0 && (
                   <tr>
-                    <td>− Crédits d’impôt (domicile, garde, syndicat)</td>
+                    <td>− Crédits d’impôt</td>
                     <td className="num" style={{ color: 'var(--success)' }}>
                       − {formatEur(result.creditsDetail.totalAfterCap)}
                     </td>
@@ -353,13 +445,13 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                 )}
                 {result.cehr > 0 && (
                   <tr>
-                    <td>+ CEHR (Hauts revenus)</td>
+                    <td>+ CEHR</td>
                     <td className="num">+ {formatEur(result.cehr)}</td>
                   </tr>
                 )}
                 {result.cdhr > 0 && (
                   <tr>
-                    <td>+ CDHR (Taux minimal 20 %)</td>
+                    <td>+ CDHR</td>
                     <td className="num">+ {formatEur(result.cdhr)}</td>
                   </tr>
                 )}
@@ -368,14 +460,20 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                   <td className="num">{formatEur(result.impotNetTotal)}</td>
                 </tr>
                 <tr>
-                  <td>− Prélèvement à la source déjà payé</td>
+                  <td>− Prélèvement à la source déjà versé</td>
                   <td className="num">− {formatEur(result.totalPasAlreadyPaid)}</td>
                 </tr>
+                {result.januaryAdvanceReceived > 0 && (
+                  <tr>
+                    <td>+ Avance de 60 % déjà reçue en janvier</td>
+                    <td className="num">+ {formatEur(result.januaryAdvanceReceived)}</td>
+                  </tr>
+                )}
                 <tr style={{ fontWeight: 800, fontSize: '0.96rem' }}>
                   <td>
                     {result.soldeAPayer >= 0
-                      ? '= Solde à payer en N+1'
-                      : '= Remboursement DGFiP en N+1'}
+                      ? '= Solde à payer à l’automne'
+                      : '= Remboursement d’été attendu'}
                   </td>
                   <td
                     className="num"
@@ -394,6 +492,163 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                 </tr>
               </tbody>
             </table>
+          </div>
+        </section>
+      </div>
+
+      {/* Comparateur taux individualisé / taux du foyer pour les couples (#14) */}
+      {result.couplePasComparison && (
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">
+                <Users size={18} /> Couple : taux individualisé vs taux du foyer
+              </h2>
+              <p className="card-subtitle">
+                L’impôt total du foyer est identique ; seule la répartition mensuelle entre
+                conjoints change.
+              </p>
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Conjoint</th>
+                  <th className="num">Taux du foyer ({result.couplePasComparison.commonRate} %)</th>
+                  <th className="num">Taux individualisé</th>
+                  <th className="num">Prélèvement mensuel (individualisé)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Déclarant 1</td>
+                  <td className="num">{formatEur(result.couplePasComparison.d1MonthlyCommon)} / mois</td>
+                  <td className="num" style={{ fontWeight: 700 }}>
+                    {result.couplePasComparison.d1IndividualRate} %
+                  </td>
+                  <td className="num" style={{ fontWeight: 700 }}>
+                    {formatEur(result.couplePasComparison.d1MonthlyIndividual)} / mois
+                  </td>
+                </tr>
+                <tr>
+                  <td>Déclarant 2</td>
+                  <td className="num">{formatEur(result.couplePasComparison.d2MonthlyCommon)} / mois</td>
+                  <td className="num" style={{ fontWeight: 700 }}>
+                    {result.couplePasComparison.d2IndividualRate} %
+                  </td>
+                  <td className="num" style={{ fontWeight: 700 }}>
+                    {formatEur(result.couplePasComparison.d2MonthlyIndividual)} / mois
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Optimiseur PER (#15) + Simulateur "Et si… ?" (#16) */}
+      <div className="grid-2">
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">
+                <PiggyBank size={18} /> Optimiseur PER (Plan d’épargne retraite)
+              </h2>
+              <p className="card-subtitle">
+                Plafond annuel estimé : <strong>{formatEur(perOpt.estimatedCeiling)}</strong>
+                {household.perAvailableCeiling ? ' (issu de votre avis d’impôt)' : ' (10 % des revenus)'}.
+              </p>
+            </div>
+          </div>
+
+          <div className="field" style={{ marginBottom: '0.9rem' }}>
+            <label htmlFor="per-sim-slider">
+              Versement PER simulé : <strong>{formatEur(perTestAmount)}</strong>
+            </label>
+            <input
+              id="per-sim-slider"
+              type="range"
+              min={0}
+              max={Math.max(5000, perOpt.estimatedCeiling)}
+              step={250}
+              value={Math.min(perTestAmount, Math.max(5000, perOpt.estimatedCeiling))}
+              onChange={(e) => setPerTestAmount(Number(e.target.value))}
+            />
+          </div>
+
+          <div className="grid-3">
+            <div className="kpi-card">
+              <p className="kpi-label">Économie d’impôt</p>
+              <p className="kpi-value" style={{ color: 'var(--success)' }}>
+                {formatEur(perOpt.taxSavings)}
+              </p>
+              <p className="kpi-sub">Taux effectif : {perOpt.effectiveRate} %</p>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Effort réel</p>
+              <p className="kpi-value">{formatEur(perOpt.netCostAfterTax)}</p>
+              <p className="kpi-sub">Après baisse d’impôt</p>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Nouvel impôt net</p>
+              <p className="kpi-value">{formatEur(perOpt.newTax)}</p>
+              <p className="kpi-sub">Avant PER : {formatEur(perOpt.baseTax)}</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">
+                <Sparkles size={18} /> Simulateur « Et si… ? »
+              </h2>
+              <p className="card-subtitle">
+                Impact immédiat sur votre impôt annuel par rapport à votre situation actuelle.
+              </p>
+            </div>
+          </div>
+
+          <div className="stack" style={{ gap: '0.6rem' }}>
+            {whatIf.map((sc) => (
+              <div
+                key={sc.id}
+                className="news-card"
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.75rem',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{sc.title}</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    {sc.description}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <div
+                    style={{
+                      fontWeight: 800,
+                      color:
+                        sc.deltaTax < 0
+                          ? 'var(--success)'
+                          : sc.deltaTax > 0
+                          ? 'var(--danger)'
+                          : 'var(--text)',
+                    }}
+                  >
+                    {sc.deltaTax > 0 ? '+' : ''}
+                    {formatEur(sc.deltaTax)}
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                    Impôt : {formatEur(sc.newTax)}
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       </div>

@@ -1,0 +1,267 @@
+{
+  "id": "revenus-2026",
+  "label": "Revenus 2026 — déclaration 2027 (Loi de finances pour 2027)",
+  "incomeYear": 2026,
+  "declarationYear": 2027,
+  "status": "provisoire",
+  "statusNote": "Chiffres annoncés lors de l’adoption de la loi de finances pour 2027, pas encore confirmés au Journal officiel. Abattement de 10 % et barème kilométrique estimés.",
+  "legalSource": "Loi de finances pour 2027 (adoption annoncée le 18/12/2026, publication au JO attendue)",
+  "lastUpdated": "2026-12-22",
+  "sources": [
+    {
+      "label": "Service-public.fr — Barème de l’impôt sur le revenu",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1419"
+    },
+    {
+      "label": "Service-public.fr — Calcul de l’impôt (décote, plafonnement)",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F34328"
+    },
+    {
+      "label": "OpenFisca-France — moteur open source de la législation (API publique)",
+      "url": "https://api.fr.openfisca.org/latest/parameters"
+    }
+  ],
+  "brackets": [
+    {
+      "min": 0,
+      "max": 11855,
+      "rate": 0
+    },
+    {
+      "min": 11855,
+      "max": 30230,
+      "rate": 0.11
+    },
+    {
+      "min": 30230,
+      "max": 86438,
+      "rate": 0.3
+    },
+    {
+      "min": 86438,
+      "max": 185919,
+      "rate": 0.41
+    },
+    {
+      "min": 185919,
+      "max": null,
+      "rate": 0.45
+    }
+  ],
+  "abattement10": {
+    "rate": 0.1,
+    "minPerPerson": 520,
+    "maxPerPerson": 14875
+  },
+  "pensionAbattement": {
+    "rate": 0.1,
+    "minPerPensioner": 464,
+    "maxPerHousehold": 4537
+  },
+  "quotientFamilial": {
+    "capPerHalfPart": 1847,
+    "singleParentFirstFullPartCap": 4356,
+    "caseLCap": 1103,
+    "invalidityComplementaryReduction": 1841,
+    "widowComplementaryReduction": 2055
+  },
+  "decote": {
+    "singleBase": 915,
+    "coupleBase": 1513,
+    "rate": 0.4525
+  },
+  "creditsAndReductions": {
+    "colucheRate": 0.75,
+    "colucheCap": 2000,
+    "generalDonationRate": 0.66,
+    "generalDonationIncomeCapRate": 0.2,
+    "homeEmploymentRate": 0.5,
+    "homeEmploymentBaseCap": 12000,
+    "homeEmploymentExtraPerChild": 1500,
+    "homeEmploymentMaxCap": 15000,
+    "childcareRate": 0.5,
+    "childcareCapPerChild": 3500,
+    "unionDuesRate": 0.66,
+    "unionDuesIncomeCapRate": 0.01,
+    "schoolCollege": 61,
+    "schoolLycee": 153,
+    "schoolSuperieur": 183,
+    "globalNichesCap": 10000,
+    "advanceRate": 0.6
+  },
+  "exemptOvertimeCap": 7500,
+  "recovery": {
+    "minBeforeCredits": 61,
+    "minAfterCredits": 12,
+    "minRefund": 8
+  },
+  "installmentThreshold": 300,
+  "cehr": {
+    "singleBand1": 250000,
+    "singleBand2": 500000,
+    "coupleBand1": 500000,
+    "coupleBand2": 1000000,
+    "rate1": 0.03,
+    "rate2": 0.04
+  },
+  "cdhr": {
+    "enabled": true,
+    "singleThreshold": 250000,
+    "coupleThreshold": 500000,
+    "rate": 0.2,
+    "decoteSingleCeiling": 330000,
+    "decoteCoupleCeiling": 660000,
+    "decoteRate": 0.825,
+    "coupleMajoration": 12500,
+    "dependentMajoration": 1500
+  },
+  "microFoncier": {
+    "ceiling": 15000,
+    "abattementRate": 0.3
+  },
+  "capitalIncome": {
+    "pfuIrRate": 0.128,
+    "dividendAbattementRate": 0.4
+  },
+  "microEnterprise": {
+    "bicVenteRate": 0.71,
+    "bicServicesRate": 0.5,
+    "bncRate": 0.34,
+    "minAbattement": 305
+  },
+  "electricVehicleBonusRate": 0.2,
+  "telework": {
+    "dailyAllowance": 2.7,
+    "annualCap": 626.4
+  },
+  "perDefaultCeilingMin": 4710,
+  "mileageScaleCar": {
+    "3": [
+      {
+        "maxKm": 5000,
+        "factor": 0.529,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.316,
+        "fixed": 1065
+      },
+      {
+        "maxKm": null,
+        "factor": 0.37,
+        "fixed": 0
+      }
+    ],
+    "4": [
+      {
+        "maxKm": 5000,
+        "factor": 0.606,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.34,
+        "fixed": 1330
+      },
+      {
+        "maxKm": null,
+        "factor": 0.407,
+        "fixed": 0
+      }
+    ],
+    "5": [
+      {
+        "maxKm": 5000,
+        "factor": 0.636,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.357,
+        "fixed": 1395
+      },
+      {
+        "maxKm": null,
+        "factor": 0.427,
+        "fixed": 0
+      }
+    ],
+    "6": [
+      {
+        "maxKm": 5000,
+        "factor": 0.665,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.374,
+        "fixed": 1457
+      },
+      {
+        "maxKm": null,
+        "factor": 0.447,
+        "fixed": 0
+      }
+    ],
+    "7": [
+      {
+        "maxKm": 5000,
+        "factor": 0.697,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.394,
+        "fixed": 1515
+      },
+      {
+        "maxKm": null,
+        "factor": 0.47,
+        "fixed": 0
+      }
+    ]
+  },
+  "keyChanges": [
+    {
+      "title": "Barème revalorisé d’environ 2,2 % (provisoire)",
+      "detail": "Tranches annoncées : 0 % jusqu’à 11 855 €, 11 % jusqu’à 30 230 €, 30 % jusqu’à 86 438 €, 41 % jusqu’à 185 919 €, 45 % au-delà.",
+      "impactCase": "Calcul automatique",
+      "category": "bareme",
+      "source": {
+        "label": "Service-public.fr — Barème de l’impôt sur le revenu",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1419"
+      }
+    },
+    {
+      "title": "Décote et quotient familial relevés (provisoire)",
+      "detail": "Décote : 915 € (personne seule) / 1 513 € (couple). Plafond par demi-part : 1 847 € ; première part d’un parent isolé : 4 356 €.",
+      "impactCase": "Parts / Case T",
+      "category": "bareme",
+      "source": {
+        "label": "Service-public.fr — Calcul de l’impôt (décote, plafonnement)",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F34328"
+      }
+    },
+    {
+      "title": "Abattement de 10 % : montants estimés",
+      "detail": "En attendant la publication officielle, les limites sont estimées par indexation (+2,2 %) : 520 € minimum et 14 875 € maximum par salarié.",
+      "impactCase": "1AJ / 1AK",
+      "category": "abattement",
+      "source": {
+        "label": "Service-public.fr — Frais professionnels : forfait 10 % ou frais réels",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1989"
+      }
+    }
+  ],
+  "verification": {
+    "provider": "OpenFisca-France",
+    "checkedAt": "2026-12-22T13:42:51.049Z",
+    "openfiscaPeriod": "2025-01-01",
+    "matched": [],
+    "differences": [],
+    "notCovered": [
+      "Barème et plafonds 2026 pas encore publiés dans OpenFisca-France"
+    ]
+  }
+}

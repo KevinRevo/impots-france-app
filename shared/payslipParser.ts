@@ -247,7 +247,9 @@ export function parseFrenchPayslipText(
         } else if (combinedAmounts.length === 2) {
           const a = Math.abs(combinedAmounts[0]);
           const b = Math.abs(combinedAmounts[1]);
-          if (netImposable > 0 && Math.abs(a - netImposable) < 5) {
+          if (pasRate !== null && Math.abs(a - pasRate) < 0.01) {
+            pasWithheld = b;
+          } else if (netImposable > 0 && Math.abs(a - netImposable) < 5) {
             pasWithheld = b;
           } else if (a <= 45 && b > a && pasRate === null) {
             pasRate = a;

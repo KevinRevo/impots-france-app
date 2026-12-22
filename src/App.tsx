@@ -4,20 +4,26 @@ import {
   ClipboardCheck,
   FileSpreadsheet,
   Landmark,
+  Lock,
   Moon,
+  Shield,
   SlidersHorizontal,
   Sun,
 } from 'lucide-react';
 import {
-  OFFICIAL_FISCAL_RULES_2026,
+  EMBEDDED_RULES,
+  getRulesForIncomeYear,
+  mergeRules,
   projectFiscalRulesForInflation,
   type FiscalRules,
 } from '../shared/fiscalRules';
 import {
   calculateFrenchIncomeTax,
+  detectIncomeYearFromPayslips,
   type PayslipEntry,
   type TaxHouseholdInput,
 } from '../shared/taxEngine';
+import type { ParsedTaxNotice } from '../shared/taxNoticeParser';
 import { TaxDashboard } from './components/TaxDashboard';
 import { PayslipManager } from './components/PayslipManager';
 import { FoyerConfig } from './components/FoyerConfig';
@@ -26,6 +32,7 @@ import {
   GovUpdatesPanel,
   type GovUpdatesResponse,
 } from './components/GovUpdatesPanel';
+import { LegalPrivacyModal } from './components/LegalPrivacyModal';
 import { createDemoPayslips, DEFAULT_HOUSEHOLD } from './utils/format';
 
 type TabId = 'dashboard' | 'payslips' | 'foyer' | 'declaration' | 'updates';
@@ -36,11 +43,12 @@ const STORAGE_KEYS = {
   checklist: 'impots_fr_checklist_v1',
   theme: 'impots_fr_theme_v1',
   customRules: 'impots_fr_custom_rules_v1',
+  ephemeral: 'impots_fr_ephemeral_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = sessionStorage.getItem(key) ?? localStorage.getItem(key);
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
   } catch {
@@ -50,6 +58,10 @@ function readStorage<T>(key: string, fallback: T): T {
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [ephemeralMode, setEphemeralMode] = useState<boolean>(() =>
+    readStorage<boolean>(STORAGE_KEYS.ephemeral, false)
+  );
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
     readStorage<'light' | 'dark'>(
       STORAGE_KEYS.theme,
@@ -60,19 +72,31 @@ export const App: React.FC = () => {
   const [payslips, setPayslips] = useState<PayslipEntry[]>(() =>
     readStorage<PayslipEntry[]>(STORAGE_KEYS.payslips, [])
   );
-  const [household, setHousehold] = useState<TaxHouseholdInput>(() => ({
-    ...DEFAULT_HOUSEHOLD,
-    ...readStorage<Partial<TaxHouseholdInput>>(STORAGE_KEYS.household, {}),
-  }));
+  const [household, setHousehold] = useState<TaxHouseholdInput>(() => {
+    const saved = readStorage<Partial<TaxHouseholdInput>>(STORAGE_KEYS.household, {});
+    return {
+      ...DEFAULT_HOUSEHOLD,
+      ...saved,
+      otherIncomes: {
+        ...DEFAULT_HOUSEHOLD.otherIncomes,
+        ...(saved.otherIncomes ?? {}),
+      },
+      declarant1RealExpenses: {
+        ...DEFAULT_HOUSEHOLD.declarant1RealExpenses,
+        ...(saved.declarant1RealExpenses ?? {}),
+      },
+      declarant2RealExpenses: {
+        ...DEFAULT_HOUSEHOLD.declarant2RealExpenses,
+        ...(saved.declarant2RealExpenses ?? {}),
+      },
+    };
+  });
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>(() =>
     readStorage<Record<string, boolean>>(STORAGE_KEYS.checklist, {})
   );
 
-  const [baseFiscalRules, setBaseFiscalRules] = useState<FiscalRules>(
-    OFFICIAL_FISCAL_RULES_2026
-  );
+  const [allRules, setAllRules] = useState<FiscalRules[]>(EMBEDDED_RULES);
   const [isCustomRules, setIsCustomRules] = useState(false);
-
   const [govUpdates, setGovUpdates] = useState<GovUpdatesResponse | null>(null);
   const [loadingUpdates, setLoadingUpdates] = useState(false);
 
@@ -82,16 +106,44 @@ export const App: React.FC = () => {
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.payslips, JSON.stringify(payslips));
-  }, [payslips]);
+    const target = ephemeralMode ? sessionStorage : localStorage;
+    target.setItem(STORAGE_KEYS.payslips, JSON.stringify(payslips));
+    target.setItem(STORAGE_KEYS.household, JSON.stringify(household));
+    target.setItem(STORAGE_KEYS.checklist, JSON.stringify(checkedSteps));
+    if (ephemeralMode) {
+      localStorage.removeItem(STORAGE_KEYS.payslips);
+      localStorage.removeItem(STORAGE_KEYS.household);
+      localStorage.removeItem(STORAGE_KEYS.checklist);
+    }
+  }, [payslips, household, checkedSteps, ephemeralMode]);
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.household, JSON.stringify(household));
-  }, [household]);
+  function handleToggleEphemeral(next: boolean) {
+    setEphemeralMode(next);
+    if (next) {
+      localStorage.removeItem(STORAGE_KEYS.payslips);
+      localStorage.removeItem(STORAGE_KEYS.household);
+      localStorage.removeItem(STORAGE_KEYS.checklist);
+      localStorage.removeItem(STORAGE_KEYS.customRules);
+      sessionStorage.setItem(STORAGE_KEYS.ephemeral, 'true');
+    } else {
+      sessionStorage.removeItem(STORAGE_KEYS.ephemeral);
+      localStorage.removeItem(STORAGE_KEYS.ephemeral);
+    }
+  }
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.checklist, JSON.stringify(checkedSteps));
-  }, [checkedSteps]);
+  function handleWipeAllData() {
+    setPayslips([]);
+    setHousehold(DEFAULT_HOUSEHOLD);
+    setCheckedSteps({});
+    setAllRules(EMBEDDED_RULES);
+    setIsCustomRules(false);
+    for (const key of Object.values(STORAGE_KEYS)) {
+      if (key === STORAGE_KEYS.theme) continue;
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    }
+    setLegalOpen(false);
+  }
 
   async function loadGovUpdates(force = false) {
     setLoadingUpdates(true);
@@ -121,39 +173,72 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void (async () => {
+      // 1. Charger les barèmes versionnés synchronisés avec OpenFisca (public/rules/index.json)
+      try {
+        const res = await fetch(`./rules/index.json?t=${Date.now()}`);
+        if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+          const data = (await res.json()) as { rules?: FiscalRules[] };
+          if (Array.isArray(data.rules) && data.rules.length > 0) {
+            setAllRules((prev) => mergeRules(prev, data.rules!));
+          }
+        }
+      } catch {
+        // Fallback embarqué
+      }
+
+      // 2. Barème personnalisé local (serveur ou navigateur)
       try {
         const res = await fetch('/api/fiscal-rules');
         if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
           const data = (await res.json()) as { rules: FiscalRules; isCustom: boolean };
-          setBaseFiscalRules(data.rules);
-          setIsCustomRules(data.isCustom);
-          return;
+          if (data.isCustom) {
+            setAllRules((prev) => mergeRules(prev, [data.rules]));
+            setIsCustomRules(true);
+            return;
+          }
         }
       } catch {
-        // Fallback localStorage / officiel embarqué
+        // Fallback navigateur
       }
       const savedCustom = readStorage<FiscalRules | null>(STORAGE_KEYS.customRules, null);
       if (savedCustom && Array.isArray(savedCustom.brackets)) {
-        setBaseFiscalRules(savedCustom);
+        setAllRules((prev) => mergeRules(prev, [savedCustom]));
         setIsCustomRules(true);
       }
     })();
     void loadGovUpdates(false);
   }, []);
 
+  const targetIncomeYear =
+    household.incomeYearMode === 'auto'
+      ? detectIncomeYearFromPayslips(payslips, 2026)
+      : household.incomeYearMode;
+
+  const activeBaseRule = useMemo(
+    () => getRulesForIncomeYear(targetIncomeYear, allRules),
+    [targetIncomeYear, allRules]
+  );
+
   const effectiveRules = useMemo(
     () =>
       projectFiscalRulesForInflation(
-        baseFiscalRules,
+        activeBaseRule,
         household.inflationProjectionPercent
       ),
-    [baseFiscalRules, household.inflationProjectionPercent]
+    [activeBaseRule, household.inflationProjectionPercent]
   );
 
   const taxResult = useMemo(
-    () => calculateFrenchIncomeTax(payslips, household, effectiveRules),
-    [payslips, household, effectiveRules]
+    () => calculateFrenchIncomeTax(payslips, household, effectiveRules, allRules),
+    [payslips, household, effectiveRules, allRules]
   );
+
+  function handleApplyTaxNotice(notice: ParsedTaxNotice) {
+    setHousehold((prev) => ({
+      ...prev,
+      perAvailableCeiling: notice.perCeilingD1 ?? prev.perAvailableCeiling,
+    }));
+  }
 
   function handleExportJson() {
     const payload = {
@@ -164,6 +249,7 @@ export const App: React.FC = () => {
       summary: {
         impotNetTotal: taxResult.impotNetTotal,
         totalPasAlreadyPaid: taxResult.totalPasAlreadyPaid,
+        januaryAdvanceReceived: taxResult.januaryAdvanceReceived,
         soldeAPayer: taxResult.soldeAPayer,
         tmi: taxResult.tmi,
         tauxMoyenImposition: taxResult.tauxMoyenImposition,
@@ -190,41 +276,42 @@ export const App: React.FC = () => {
       });
       if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
         const data = (await res.json()) as { rules: FiscalRules; isCustom: boolean };
-        setBaseFiscalRules(data.rules);
-        setIsCustomRules(data.isCustom);
-        return;
-      }
-    } catch {
-      // Fallback navigateur (GitHub Pages)
-    }
-    localStorage.setItem(STORAGE_KEYS.customRules, JSON.stringify(rules));
-    setBaseFiscalRules(rules);
-    setIsCustomRules(true);
-  }
-
-  async function handleResetRules() {
-    try {
-      const res = await fetch('/api/fiscal-rules', { method: 'DELETE' });
-      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
-        const data = (await res.json()) as { rules: FiscalRules; isCustom: boolean };
-        setBaseFiscalRules(data.rules);
+        setAllRules((prev) => mergeRules(prev, [data.rules]));
         setIsCustomRules(data.isCustom);
         return;
       }
     } catch {
       // Fallback navigateur
     }
+    const target = ephemeralMode ? sessionStorage : localStorage;
+    target.setItem(STORAGE_KEYS.customRules, JSON.stringify(rules));
+    setAllRules((prev) => mergeRules(prev, [rules]));
+    setIsCustomRules(true);
+  }
+
+  async function handleResetRules() {
+    try {
+      await fetch('/api/fiscal-rules', { method: 'DELETE' });
+    } catch {
+      // Fallback navigateur
+    }
     localStorage.removeItem(STORAGE_KEYS.customRules);
-    setBaseFiscalRules(OFFICIAL_FISCAL_RULES_2026);
+    sessionStorage.removeItem(STORAGE_KEYS.customRules);
+    setAllRules(EMBEDDED_RULES);
     setIsCustomRules(false);
   }
 
-  const taxNewsCount =
-    govUpdates?.items.filter((i) => i.isTaxRelevant).length ?? 0;
+  const taxNewsCount = govUpdates?.items.filter((i) => i.isTaxRelevant).length ?? 0;
 
   return (
     <>
-      <div className="tricolor-bar" aria-hidden="true" />
+      <a className="skip-link" href="#main-content">
+        Aller au contenu principal
+      </a>
+      <div className="disclaimer-bar">
+        Outil indépendant et non officiel, sans lien avec l’administration fiscale (DGFiP) •
+        Traitement 100 % local dans votre navigateur
+      </div>
       <header className="app-header">
         <div className="header-inner">
           <div className="brand">
@@ -232,25 +319,39 @@ export const App: React.FC = () => {
               IR
             </div>
             <div>
-              <h1 className="brand-title">ImpôtsFrance</h1>
+              <h1 className="brand-title">CalculIR</h1>
               <p className="brand-subtitle">
-                Calculateur légal (CGI / LF 2026) • Fiches de paie • Aide 2042 à jour
+                Simulateur indépendant d’impôt sur le revenu • Fiches de paie • Aide 2042
               </p>
             </div>
           </div>
 
           <div className="header-actions">
-            <span className="pill">
-              Barème {effectiveRules.declarationYear}
-              {household.inflationProjectionPercent > 0
-                ? ` (+${household.inflationProjectionPercent.toFixed(1)} %)`
-                : ''}
+            <span
+              className={`pill ${
+                effectiveRules.status === 'officiel' ? 'pill-success' : 'pill-warning'
+              }`}
+            >
+              Revenus {effectiveRules.incomeYear} (
+              {effectiveRules.status === 'officiel' ? 'officiel' : 'provisoire'})
             </span>
+            {ephemeralMode && (
+              <span className="pill" title="Aucune donnée enregistrée après fermeture">
+                <Lock size={13} /> Mode privé
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setLegalOpen(true)}
+            >
+              <Shield size={14} /> Confidentialité
+            </button>
             <button
               type="button"
               className="btn btn-sm"
               onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-              aria-label="Basculer le thème clair/sombre"
+              aria-label="Basculer le thème clair ou sombre"
             >
               {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
               {theme === 'light' ? 'Sombre' : 'Clair'}
@@ -258,16 +359,20 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        <nav className="nav-tabs" aria-label="Sections de l'application">
+        <nav className="nav-tabs" role="tablist" aria-label="Sections de l’application">
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'dashboard'}
             className={`nav-tab ${activeTab === 'dashboard' ? 'active' : ''}`}
             onClick={() => setActiveTab('dashboard')}
           >
-            <Calculator size={16} /> Calcul &amp; Solde N+1
+            <Calculator size={16} /> Calcul &amp; Solde
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'payslips'}
             className={`nav-tab ${activeTab === 'payslips' ? 'active' : ''}`}
             onClick={() => setActiveTab('payslips')}
           >
@@ -275,13 +380,17 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'foyer'}
             className={`nav-tab ${activeTab === 'foyer' ? 'active' : ''}`}
             onClick={() => setActiveTab('foyer')}
           >
-            <SlidersHorizontal size={16} /> Foyer, Frais &amp; Crédits
+            <SlidersHorizontal size={16} /> Foyer, Revenus &amp; Crédits
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'declaration'}
             className={`nav-tab ${activeTab === 'declaration' ? 'active' : ''}`}
             onClick={() => setActiveTab('declaration')}
           >
@@ -289,12 +398,17 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'updates'}
             className={`nav-tab ${activeTab === 'updates' ? 'active' : ''}`}
             onClick={() => setActiveTab('updates')}
           >
-            <Landmark size={16} /> Nouveautés Gouvernement
+            <Landmark size={16} /> Actualités &amp; Barèmes
             {taxNewsCount > 0 && (
-              <span className="pill pill-success" style={{ padding: '0.1rem 0.45rem', fontSize: '0.72rem' }}>
+              <span
+                className="pill pill-success"
+                style={{ padding: '0.1rem 0.45rem', fontSize: '0.72rem' }}
+              >
                 {taxNewsCount}
               </span>
             )}
@@ -302,10 +416,12 @@ export const App: React.FC = () => {
         </nav>
       </header>
 
-      <main className="main-container">
+      <main id="main-content" className="main-container">
         {activeTab === 'dashboard' && (
           <TaxDashboard
             result={taxResult}
+            payslips={payslips}
+            household={household}
             hasPayslips={payslips.length > 0}
             onGoToPayslips={() => setActiveTab('payslips')}
             onLoadDemo={() => setPayslips(createDemoPayslips(2026))}
@@ -331,6 +447,7 @@ export const App: React.FC = () => {
             }
             onClearAll={() => setPayslips([])}
             onLoadDemo={() => setPayslips(createDemoPayslips(2026))}
+            onApplyTaxNotice={handleApplyTaxNotice}
           />
         )}
 
@@ -338,6 +455,7 @@ export const App: React.FC = () => {
           <FoyerConfig
             household={household}
             result={taxResult}
+            availableYears={allRules.map((r) => r.incomeYear)}
             onChange={(patch) => setHousehold((prev) => ({ ...prev, ...patch }))}
           />
         )}
@@ -358,7 +476,8 @@ export const App: React.FC = () => {
             updates={govUpdates}
             loading={loadingUpdates}
             onRefresh={() => void loadGovUpdates(true)}
-            fiscalRules={baseFiscalRules}
+            fiscalRules={activeBaseRule}
+            allRules={allRules}
             isCustomRules={isCustomRules}
             onSaveCustomRules={handleSaveCustomRules}
             onResetRules={handleResetRules}
@@ -367,10 +486,25 @@ export const App: React.FC = () => {
       </main>
 
       <footer className="app-footer">
-        <strong>ImpôtsFrance</strong> — Traitement 100 % local et confidentiel. Outil d’aide au
-        calcul et à la déclaration conforme au Code Général des Impôts (Loi de Finances 2026) ;
-        seul l’avis d’imposition émis par la DGFiP (impots.gouv.fr) fait foi.
+        <strong>CalculIR</strong> — Simulateur indépendant et non officiel (sans lien avec la
+        DGFiP). Traitement 100 % local.{' '}
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ marginLeft: '0.5rem' }}
+          onClick={() => setLegalOpen(true)}
+        >
+          Mentions légales, RGPD &amp; effacer mes données
+        </button>
       </footer>
+
+      <LegalPrivacyModal
+        open={legalOpen}
+        ephemeralMode={ephemeralMode}
+        onToggleEphemeral={handleToggleEphemeral}
+        onWipeAllData={handleWipeAllData}
+        onClose={() => setLegalOpen(false)}
+      />
     </>
   );
 };

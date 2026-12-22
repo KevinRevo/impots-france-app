@@ -4,8 +4,9 @@ export interface GovUpdateItem {
   link: string;
   publishedAt: string;
   summary: string;
-  source: 'service-public.gouv.fr' | 'economie.gouv.fr' | 'impots.gouv.fr';
+  source: 'service-public.gouv.fr' | 'economie.gouv.fr' | 'bofip.impots.gouv.fr';
   isTaxRelevant: boolean;
+  isFinanceLawAlert?: boolean;
   tags: string[];
 }
 
@@ -13,6 +14,7 @@ export interface GovUpdatesResponse {
   fetchedAt: string;
   liveSourcesOk: string[];
   liveSourcesFailed: string[];
+  financeLawAlerts: { title: string; link: string; publishedAt: string; source: string }[];
   items: GovUpdateItem[];
 }
 
@@ -55,6 +57,9 @@ const TAX_KEYWORDS = [
   'retraite',
 ];
 
+const FINANCE_LAW_REGEX =
+  /loi\s+de\s+finances|bar[èe]me\s+de\s+l['’]imp[ôo]t|revalorisation\s+du\s+bar[èe]me|tranches?\s+d['’]imposition|plafond\s+du\s+quotient\s+familial/i;
+
 const OFFICIAL_FEEDS: {
   url: string;
   source: GovUpdateItem['source'];
@@ -69,67 +74,67 @@ const OFFICIAL_FEEDS: {
   },
 ];
 
-// Notices officielles de référence 2026 (toujours disponibles même hors ligne)
-const CURATED_OFFICIAL_2026_UPDATES: GovUpdateItem[] = [
+// Fiches de référence officielles vérifiées (HTTP 200) — utilisées en complément des flux RSS
+const CURATED_REFERENCE_GUIDES: GovUpdateItem[] = [
   {
-    id: 'official-lf2026-bareme',
-    title: 'Loi de Finances 2026 : revalorisation de +0,9 % du barème de l’impôt sur le revenu',
+    id: 'ref-sp-f1419',
+    title: 'Fiche officielle : Barème de l’impôt sur le revenu (Service-Public.fr)',
     link: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F1419',
-    publishedAt: '2026-02-15T09:00:00.000Z',
+    publishedAt: '2026-01-01T00:00:00.000Z',
     summary:
-      'Les tranches du barème progressif sont relevées de 0,9 % (11 600 €, 29 579 €, 84 577 €, 181 917 €), ainsi que les plafonds du quotient familial (1 807 € par demi-part) et de la décote.',
+      'Tranches du barème progressif, méthode de calcul par part de quotient familial et mises à jour annuelles de la loi de finances.',
     source: 'service-public.gouv.fr',
     isTaxRelevant: true,
-    tags: ['Barème 2026', 'Loi de Finances'],
+    tags: ['Fiche officielle', 'Barème'],
   },
   {
-    id: 'official-lf2026-coluche',
-    title: 'Dons « Coluche » (case 7UD) : plafond de réduction à 75 % porté à 2 000 €',
-    link: 'https://www.economie.gouv.fr/particuliers/impot-sur-le-revenu',
-    publishedAt: '2026-02-18T10:00:00.000Z',
+    id: 'ref-sp-f34328',
+    title: 'Fiche officielle : Calcul de l’impôt, décote et plafonnement du quotient familial',
+    link: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F34328',
+    publishedAt: '2026-01-01T00:00:00.000Z',
     summary:
-      'La loi de finances 2026 double le plafond des dons aux organismes venant en aide aux personnes en difficulté (75 % jusqu’à 2 000 €, puis 66 % au-delà).',
-    source: 'economie.gouv.fr',
+      'Étapes officielles de liquidation de l’impôt sur le revenu : quotient familial, plafonnement des demi-parts, décote et seuils de recouvrement.',
+    source: 'service-public.gouv.fr',
     isTaxRelevant: true,
-    tags: ['Réduction d’impôt', 'Case 7UD'],
+    tags: ['Fiche officielle', 'Calcul légal'],
   },
   {
-    id: 'official-lf2026-pas-couple',
-    title: 'Prélèvement à la source : taux individualisé par défaut pour les couples mariés ou pacsés',
-    link: 'https://www.impots.gouv.fr/particulier/le-prelevement-la-source',
-    publishedAt: '2026-01-10T08:30:00.000Z',
-    summary:
-      'Le taux individualisé s’applique par défaut aux couples afin de mieux répartir le prélèvement selon les revenus de chaque conjoint. L’option pour le taux du foyer reste accessible sur impots.gouv.fr.',
-    source: 'impots.gouv.fr',
-    isTaxRelevant: true,
-    tags: ['Prélèvement à la source', 'Couples'],
-  },
-  {
-    id: 'official-lf2026-abattement10',
-    title: 'Abattement forfaitaire de 10 % : plancher à 509 € et plafond à 14 555 € pour les salariés',
+    id: 'ref-sp-f1989',
+    title: 'Fiche officielle : Frais professionnels (abattement 10 % ou frais réels)',
     link: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F1989',
-    publishedAt: '2026-03-01T08:00:00.000Z',
+    publishedAt: '2026-01-01T00:00:00.000Z',
     summary:
-      'Les salariés bénéficient automatiquement de la déduction de 10 % (509 € min / 14 555 € max) sauf option pour les frais réels (case 1AK / 1BK). L’abattement de 10 % des retraités est maintenu.',
+      'Conditions de l’abattement forfaitaire de 10 %, barème kilométrique, majoration véhicule électrique (+20 %), frais de repas et télétravail.',
     source: 'service-public.gouv.fr',
     isTaxRelevant: true,
-    tags: ['Frais professionnels', '10 % / Frais réels'],
+    tags: ['Fiche officielle', 'Frais réels'],
   },
   {
-    id: 'official-lf2026-cdhr',
-    title: 'Reconduction de la Contribution Différentielle sur les Hauts Revenus (CDHR)',
-    link: 'https://www.economie.gouv.fr/particuliers',
-    publishedAt: '2026-02-20T11:00:00.000Z',
+    id: 'ref-sp-f34009',
+    title: 'Fiche officielle : Prélèvement à la source (taux individualisé, modulation)',
+    link: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F34009',
+    publishedAt: '2026-01-01T00:00:00.000Z',
     summary:
-      'Les foyers dont le RFR dépasse 250 000 € (célibataire) ou 500 000 € (couple) restent soumis à un taux minimal d’imposition de 20 %.',
-    source: 'economie.gouv.fr',
+      'Fonctionnement du taux personnalisé, taux individualisé des couples, modulation en cours d’année et avance de 60 % des crédits d’impôt en janvier.',
+    source: 'service-public.gouv.fr',
     isTaxRelevant: true,
-    tags: ['Hauts revenus', 'CDHR'],
+    tags: ['Fiche officielle', 'PAS'],
+  },
+  {
+    id: 'ref-bofip-2491',
+    title: 'Doctrine fiscale (BOFiP) : Détermination de l’impôt brut sur le revenu',
+    link: 'https://bofip.impots.gouv.fr/bofip/2491-PGP.html',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+    summary:
+      'Bulletin officiel des Finances publiques — Impôts : commentaires juridiques de référence de la DGFiP sur l’article 197 du CGI.',
+    source: 'bofip.impots.gouv.fr',
+    isTaxRelevant: true,
+    tags: ['BOFiP', 'Doctrine DGFiP'],
   },
 ];
 
 let cache: { data: GovUpdatesResponse; expiresAt: number } | null = null;
-const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const CACHE_TTL_MS = 30 * 60 * 1000;
 
 function decodeXmlEntities(str: string): string {
   return str
@@ -153,6 +158,7 @@ function extractTag(block: string, tagName: string): string {
 
 function classifyTaxRelevance(title: string, summary: string): {
   isTaxRelevant: boolean;
+  isFinanceLawAlert: boolean;
   tags: string[];
 } {
   const haystack = `${title} ${summary}`.toLowerCase();
@@ -168,19 +174,20 @@ function classifyTaxRelevance(title: string, summary: string): {
 
   const isTaxRelevant =
     tags.length > 0 || TAX_KEYWORDS.some((kw) => haystack.includes(kw));
+  const isFinanceLawAlert = FINANCE_LAW_REGEX.test(`${title} ${summary}`);
 
   if (isTaxRelevant && tags.length === 0) {
     tags.push('Fiscalité');
   }
 
-  return { isTaxRelevant, tags };
+  return { isTaxRelevant, isFinanceLawAlert, tags };
 }
 
 function parseRssXml(xml: string, source: GovUpdateItem['source']): GovUpdateItem[] {
   const items: GovUpdateItem[] = [];
   const itemMatches = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
 
-  for (const block of itemMatches.slice(0, 35)) {
+  for (const block of itemMatches.slice(0, 40)) {
     const title = extractTag(block, 'title');
     const link = extractTag(block, 'link');
     const pubDateRaw =
@@ -198,7 +205,7 @@ function parseRssXml(xml: string, source: GovUpdateItem['source']): GovUpdateIte
       publishedAt = new Date(parsedDate).toISOString();
     }
 
-    const { isTaxRelevant, tags } = classifyTaxRelevance(title, summary);
+    const { isTaxRelevant, isFinanceLawAlert, tags } = classifyTaxRelevance(title, summary);
     items.push({
       id: `${source}-${Buffer.from(link).toString('base64').slice(0, 16)}`,
       title,
@@ -207,6 +214,7 @@ function parseRssXml(xml: string, source: GovUpdateItem['source']): GovUpdateIte
       summary: summary.slice(0, 320),
       source,
       isTaxRelevant,
+      isFinanceLawAlert,
       tags: tags.length > 0 ? tags : ['Actualité officielle'],
     });
   }
@@ -228,12 +236,12 @@ export async function fetchOfficialGovUpdates(
   await Promise.all(
     OFFICIAL_FEEDS.map(async (feed) => {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 7000);
+      const timeout = setTimeout(() => controller.abort(), 8000);
       try {
         const res = await fetch(feed.url, {
           signal: controller.signal,
           headers: {
-            'User-Agent': 'ImpotsFrance-App/1.0 (+https://service-public.gouv.fr)',
+            'User-Agent': 'Calculateur-IR-FR/1.1 (+https://service-public.gouv.fr)',
             Accept: 'application/rss+xml, application/xml, text/xml',
           },
         });
@@ -254,11 +262,10 @@ export async function fetchOfficialGovUpdates(
     })
   );
 
-  // Combiner flux temps réel + notices de référence LF 2026 (sans doublon par titre)
   const seenTitles = new Set<string>();
   const merged: GovUpdateItem[] = [];
 
-  for (const item of [...liveItems, ...CURATED_OFFICIAL_2026_UPDATES]) {
+  for (const item of [...liveItems, ...CURATED_REFERENCE_GUIDES]) {
     const key = item.title.toLowerCase().trim();
     if (!seenTitles.has(key)) {
       seenTitles.add(key);
@@ -268,10 +275,20 @@ export async function fetchOfficialGovUpdates(
 
   merged.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 
+  const financeLawAlerts = liveItems
+    .filter((i) => i.isFinanceLawAlert)
+    .map((i) => ({
+      title: i.title,
+      link: i.link,
+      publishedAt: i.publishedAt,
+      source: i.source,
+    }));
+
   const data: GovUpdatesResponse = {
     fetchedAt: new Date().toISOString(),
     liveSourcesOk,
     liveSourcesFailed,
+    financeLawAlerts,
     items: merged,
   };
 
