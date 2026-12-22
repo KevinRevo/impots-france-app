@@ -1,0 +1,80 @@
+name: Synchronisation quotidienne (OpenFisca + Actualités + GitHub Pages)
+
+on:
+  push:
+    branches: ['main']
+  schedule:
+    # Tous les matins à 7h00 UTC
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages-daily-sync'
+  cancel-in-progress: true
+
+jobs:
+  sync-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Sync official government RSS feeds
+        run: npx tsx scripts/fetch-gov-updates.ts
+
+      - name: Verify fiscal parameters against OpenFisca-France
+        run: npx tsx scripts/sync-openfisca.ts
+
+      - name: Open GitHub issue if a new Finance Law / tax scale alert is detected
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync("public/gov-updates.json", "utf8"));
+            if (Array.isArray(data.financeLawAlerts) && data.financeLawAlerts.length > 0) {
+              const body = data.financeLawAlerts.map(a => `- [${a.title}](${a.link}) (${a.source})`).join("\n");
+              fs.writeFileSync("/tmp/lf-alert.md", "Actualités fiscales détectées dans les flux officiels :\n\n" + body + "\n\nVérifiez si le barème dans `shared/fiscalRules.ts` doit être mis à jour.");
+            }
+          '
+          if [ -f /tmp/lf-alert.md ]; then
+            TITLE="Veille fiscale : actualité Loi de finances / barème détectée ($(date +%Y-%m-%d))"
+            EXISTING=$(gh issue list --state open --search "Veille fiscale" --json title --jq 'length')
+            if [ "$EXISTING" = "0" ]; then
+              gh issue create --title "$TITLE" --body-file /tmp/lf-alert.md
+            fi
+          fi
+
+      - name: Build static web app
+        run: npx vite build
+
+      - name: Publish dist to gh-pages branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          TMP_DIR=$(mktemp -d)
+          cp -r dist/* "$TMP_DIR/"
+          git checkout --orphan gh-pages-tmp
+          git rm -rf .
+          cp -r "$TMP_DIR/"* .
+          git add .
+          git commit -m "Auto-deploy CalculIR ($(date -u +%Y-%m-%d))"
+          git push -f origin HEAD:gh-pages
