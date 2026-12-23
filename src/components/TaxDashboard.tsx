@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -6,6 +6,7 @@ import {
   Calendar,
   CheckCircle2,
   ExternalLink,
+  FileCheck2,
   FileUp,
   History,
   Info,
@@ -17,7 +18,8 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import type { YearSnapshot } from '../App';
+import type { RealTaxNoticeReference, YearSnapshot } from '../App';
+import type { ParsedTaxNotice } from '../../shared/taxNoticeParser';
 import {
   computePerOptimization,
   computeWhatIfScenarios,
@@ -26,6 +28,8 @@ import {
   type TaxHouseholdInput,
 } from '../../shared/taxEngine';
 import { formatEur } from '../utils/format';
+import { parseTaxNoticeFileInBrowser } from '../utils/clientPdfParser';
+import { DecimalInput } from './DecimalInput';
 
 interface TaxDashboardProps {
   result: TaxCalculationResult;
@@ -33,8 +37,12 @@ interface TaxDashboardProps {
   household: TaxHouseholdInput;
   hasPayslips: boolean;
   yearSnapshots: Record<number, YearSnapshot>;
+  realNotices: Record<number, RealTaxNoticeReference>;
   onSaveYearSnapshot: () => void;
   onDeleteYearSnapshot: (year: number) => void;
+  onSaveRealNotice: (ref: RealTaxNoticeReference) => void;
+  onDeleteRealNotice: (year: number) => void;
+  onApplyTaxNotice: (notice: ParsedTaxNotice) => void;
   onGoToPayslips: () => void;
   onLoadDemo: () => void;
 }
@@ -45,8 +53,12 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
   household,
   hasPayslips,
   yearSnapshots,
+  realNotices,
   onSaveYearSnapshot,
   onDeleteYearSnapshot,
+  onSaveRealNotice,
+  onDeleteRealNotice,
+  onApplyTaxNotice,
   onGoToPayslips,
   onLoadDemo,
 }) => {
@@ -55,6 +67,79 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
   const verdictClass = isPay ? 'pay' : isRefund ? 'refund' : 'neutral';
 
   const [perTestAmount, setPerTestAmount] = useState<number>(2000);
+  const noticeFileRef = useRef<HTMLInputElement | null>(null);
+  const [refYear, setRefYear] = useState<number>(() => result.detectedIncomeYear - 1);
+  const [importingNotice, setImportingNotice] = useState(false);
+  const [noticeImportMsg, setNoticeImportMsg] = useState<string | null>(null);
+
+  const activeRealNotice: RealTaxNoticeReference = realNotices[refYear] ?? {
+    incomeYear: refYear,
+    revenuImposableReel: null,
+    rfrReel: null,
+    impotNetReel: null,
+    pasPreleveReel: null,
+    soldeReel: null,
+    partsReelles: null,
+    source: 'manual',
+    updatedAt: new Date().toISOString(),
+  };
+
+  function updateRealNoticeField(patch: Partial<RealTaxNoticeReference>) {
+    onSaveRealNotice({
+      ...activeRealNotice,
+      ...patch,
+      incomeYear: refYear,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  async function handleNoticeUpload(file: File) {
+    setImportingNotice(true);
+    setNoticeImportMsg(null);
+    try {
+      const parsed = await parseTaxNoticeFileInBrowser(file);
+      onApplyTaxNotice(parsed);
+      if (parsed.incomeYear) {
+        setRefYear(parsed.incomeYear);
+      }
+      setNoticeImportMsg(
+        parsed.detectedFields.length > 0
+          ? `Avis ${parsed.incomeYear ?? refYear} lu : ${parsed.detectedFields.join(', ')}.`
+          : parsed.warnings[0] ?? 'Aucun champ détecté : saisissez les montants ci-dessous.'
+      );
+    } catch (err) {
+      setNoticeImportMsg(
+        err instanceof Error ? err.message : 'Impossible de lire cet avis d’impôt.'
+      );
+    } finally {
+      setImportingNotice(false);
+    }
+  }
+
+  // Cherche le calcul CalculIR correspondant à l'année de l'avis réel (pour vérifier la précision sur la même année)
+  const sameYearCalculated =
+    result.detectedIncomeYear === refYear
+      ? {
+          revenuNetImposable: result.revenuNetImposable,
+          impotNetTotal: result.impotNetTotal,
+          totalPasAlreadyPaid: result.totalPasAlreadyPaid,
+          soldeAPayer: result.soldeAPayer,
+          label: `Calcul CalculIR (revenus ${refYear})`,
+        }
+      : yearSnapshots[refYear]
+      ? {
+          revenuNetImposable: yearSnapshots[refYear].revenuNetImposable,
+          impotNetTotal: yearSnapshots[refYear].impotNetTotal,
+          totalPasAlreadyPaid: yearSnapshots[refYear].totalPasAlreadyPaid,
+          soldeAPayer: yearSnapshots[refYear].soldeAPayer,
+          label: `Archive CalculIR (revenus ${refYear})`,
+        }
+      : null;
+
+  const hasAnyRealData =
+    activeRealNotice.impotNetReel !== null ||
+    activeRealNotice.soldeReel !== null ||
+    activeRealNotice.revenuImposableReel !== null;
 
   const perOpt = useMemo(
     () => computePerOptimization(payslips, household, perTestAmount, result.rulesUsed),
@@ -724,6 +809,258 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
           </div>
         </section>
       </div>
+
+      {/* Comparaison avec votre avis d'impôt réel (N-1 ou année passée) */}
+      <section className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">
+              <FileCheck2 size={18} /> Comparer au résultat réel de votre avis d’impôt (N−1 ou
+              année passée)
+            </h2>
+            <p className="card-subtitle">
+              Importez votre avis d’impôt PDF (ou saisissez ses chiffres) pour vérifier la
+              précision du calcul sur une année passée (2024, 2025…) ou comparer votre année en
+              cours à ce que vous avez réellement payé en N−1.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <select
+              aria-label="Année de revenus de l’avis d’impôt réel"
+              className="select"
+              style={{ width: 'auto' }}
+              value={refYear}
+              onChange={(e) => setRefYear(Number(e.target.value))}
+            >
+              <option value={2024}>Avis réel — Revenus 2024 (avis 2025)</option>
+              <option value={2025}>Avis réel — Revenus 2025 (avis 2026)</option>
+              <option value={2026}>Avis réel — Revenus 2026 (avis 2027)</option>
+            </select>
+            <input
+              ref={noticeFileRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) {
+                  void handleNoticeUpload(f);
+                  e.target.value = '';
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={importingNotice}
+              onClick={() => noticeFileRef.current?.click()}
+            >
+              <FileUp size={14} />{' '}
+              {importingNotice ? 'Lecture PDF…' : 'Importer mon avis (PDF)'}
+            </button>
+            {realNotices[refYear] && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => onDeleteRealNotice(refYear)}
+              >
+                <Trash2 size={14} /> Effacer
+              </button>
+            )}
+          </div>
+        </div>
+
+        {noticeImportMsg && (
+          <div className="alert alert-info" style={{ marginBottom: '0.85rem' }}>
+            <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>{noticeImportMsg}</span>
+          </div>
+        )}
+
+        <div className="grid-4" style={{ marginBottom: '1rem' }}>
+          <div className="field">
+            <label htmlFor="real-rni">Revenu imposable réel ({refYear}) (€)</label>
+            <DecimalInput
+              id="real-rni"
+              className="input"
+              placeholder="Ex. 42 500"
+              allowEmpty
+              value={activeRealNotice.revenuImposableReel}
+              onValueChange={(v) => updateRealNoticeField({ revenuImposableReel: v, source: 'manual' })}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="real-tax">Impôt net réel DGFiP ({refYear}) (€)</label>
+            <DecimalInput
+              id="real-tax"
+              className="input"
+              placeholder="Ex. 5 240"
+              allowEmpty
+              value={activeRealNotice.impotNetReel}
+              onValueChange={(v) => updateRealNoticeField({ impotNetReel: v, source: 'manual' })}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="real-pas">PAS déjà prélevé ({refYear}) (€)</label>
+            <DecimalInput
+              id="real-pas"
+              className="input"
+              placeholder="Ex. 4 800"
+              allowEmpty
+              value={activeRealNotice.pasPreleveReel}
+              onValueChange={(v) => updateRealNoticeField({ pasPreleveReel: v, source: 'manual' })}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="real-solde">Solde réel ({refYear}) (€, − si remb.)</label>
+            <DecimalInput
+              id="real-solde"
+              className="input"
+              placeholder="Ex. 440 ou -250"
+              allowEmpty
+              value={activeRealNotice.soldeReel}
+              onValueChange={(v) => updateRealNoticeField({ soldeReel: v, source: 'manual' })}
+            />
+          </div>
+        </div>
+
+        {hasAnyRealData && (() => {
+          const targetCalc = sameYearCalculated ?? {
+            revenuNetImposable: result.revenuNetImposable,
+            impotNetTotal: result.impotNetTotal,
+            totalPasAlreadyPaid: result.totalPasAlreadyPaid,
+            soldeAPayer: result.soldeAPayer,
+            label: `Année en cours (revenus ${result.detectedIncomeYear})`,
+          };
+          const isSameYear = sameYearCalculated !== null;
+          const rows = [
+            {
+              label: 'Revenu net imposable',
+              calc: targetCalc.revenuNetImposable,
+              real: activeRealNotice.revenuImposableReel,
+            },
+            {
+              label: 'Impôt net total',
+              calc: targetCalc.impotNetTotal,
+              real: activeRealNotice.impotNetReel,
+            },
+            {
+              label: 'Prélèvement à la source (PAS)',
+              calc: targetCalc.totalPasAlreadyPaid,
+              real: activeRealNotice.pasPreleveReel,
+            },
+            {
+              label: 'Solde final (+ à payer / − remboursé)',
+              calc: targetCalc.soldeAPayer,
+              real: activeRealNotice.soldeReel,
+            },
+          ];
+
+          const taxDelta =
+            activeRealNotice.impotNetReel !== null
+              ? targetCalc.impotNetTotal - activeRealNotice.impotNetReel
+              : null;
+
+          return (
+            <div className="stack" style={{ gap: '0.75rem' }}>
+              {isSameYear && taxDelta !== null && (
+                <div
+                  className={`alert ${
+                    Math.abs(taxDelta) <= 10 ? 'alert-success' : 'alert-warning'
+                  }`}
+                >
+                  {Math.abs(taxDelta) <= 10 ? (
+                    <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                  ) : (
+                    <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                  )}
+                  <div>
+                    {Math.abs(taxDelta) <= 10 ? (
+                      <>
+                        <strong>Concordance excellente sur {refYear} :</strong> l’écart entre
+                        CalculIR et votre avis réel DGFiP est de{' '}
+                        <strong>{formatEur(Math.abs(taxDelta))}</strong> (≤ 10 €).
+                      </>
+                    ) : (
+                      <>
+                        <strong>
+                          Écart constaté sur {refYear} : {taxDelta > 0 ? '+' : ''}
+                          {formatEur(taxDelta)}
+                        </strong>{' '}
+                        entre CalculIR et votre avis réel. Vérifiez : autres revenus (placements,
+                        foncier, IJ), frais réels vs 10 %, dons/crédits d’impôt, ou avance de
+                        60 % de janvier.
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {!isSameYear && (
+                <div className="alert alert-info">
+                  <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>
+                    <strong>Évolution {result.detectedIncomeYear} vs avis réel {refYear} :</strong>{' '}
+                    pour vérifier la précision sur la même année {refYear}, sélectionnez « Revenus{' '}
+                    {refYear} » dans l’onglet Foyer ou archivez vos fiches {refYear}.
+                  </span>
+                </div>
+              )}
+
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Indicateur</th>
+                      <th className="num">Avis réel DGFiP ({refYear})</th>
+                      <th className="num">{targetCalc.label}</th>
+                      <th className="num">Écart</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => {
+                      const delta = row.real !== null ? row.calc - row.real : null;
+                      const pct =
+                        delta !== null && row.real !== null && Math.abs(row.real) > 0
+                          ? Math.round((delta / Math.abs(row.real)) * 1000) / 10
+                          : null;
+                      return (
+                        <tr key={row.label}>
+                          <td style={{ fontWeight: 600 }}>{row.label}</td>
+                          <td className="num">
+                            {row.real !== null ? formatEur(row.real) : '—'}
+                          </td>
+                          <td className="num">{formatEur(row.calc)}</td>
+                          <td
+                            className="num"
+                            style={{
+                              fontWeight: 700,
+                              color:
+                                delta === null
+                                  ? 'var(--text-muted)'
+                                  : isSameYear && Math.abs(delta) <= 10
+                                  ? 'var(--success)'
+                                  : delta > 0
+                                  ? 'var(--danger)'
+                                  : 'var(--success)',
+                            }}
+                          >
+                            {delta !== null
+                              ? `${delta > 0 ? '+' : ''}${formatEur(delta)}${
+                                  pct !== null ? ` (${delta > 0 ? '+' : ''}${pct} %)` : ''
+                                }`
+                              : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
+      </section>
 
       {/* Dossiers multi-années & Comparateur N vs N-1 (#4) */}
       <section className="card">

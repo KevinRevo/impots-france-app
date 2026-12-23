@@ -479,4 +479,15 @@ describe('Moteur fiscal français — cas de référence (vérifiés OpenFisca /
     // Le dernier taux PAS (18,6 %) est déjà proche du taux recommandé (~18 %) -> pas d'alerte redondante "trop bas"
     expect(res11.pasAlert.level).toBe('already_aligned');
   });
+
+  it('applique le barème historique officiel 2024 (déclaration 2025) pour vérifier un avis passé', () => {
+    const res2024 = calculateFrenchIncomeTax(
+      [makeDecemberPayslip(1, 40000, 3800, 2024)],
+      makeBaseHousehold()
+    );
+    expect(res2024.detectedIncomeYear).toBe(2024);
+    expect(res2024.rulesUsed.id).toBe('revenus-2024');
+    // RNI = 36 000 € -> (29315 - 11497)*0.11 + (36000 - 29315)*0.30 = 1959.98 + 2005.50 = 3965 €
+    expect(res2024.impotNetTotal).toBe(3965);
+  });
 });

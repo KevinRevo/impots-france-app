@@ -45,6 +45,7 @@ const STORAGE_KEYS = {
   customRules: 'impots_fr_custom_rules_v1',
   ephemeral: 'impots_fr_ephemeral_v1',
   snapshots: 'impots_fr_year_snapshots_v1',
+  realNotices: 'impots_fr_real_notices_v1',
 };
 
 export interface YearSnapshot {
@@ -57,6 +58,18 @@ export interface YearSnapshot {
   impotNetTotal: number;
   totalPasAlreadyPaid: number;
   soldeAPayer: number;
+}
+
+export interface RealTaxNoticeReference {
+  incomeYear: number;
+  revenuImposableReel: number | null;
+  rfrReel: number | null;
+  impotNetReel: number | null;
+  pasPreleveReel: number | null;
+  soldeReel: number | null;
+  partsReelles: number | null;
+  source: 'pdf' | 'manual';
+  updatedAt: string;
 }
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -110,6 +123,9 @@ export const App: React.FC = () => {
   const [yearSnapshots, setYearSnapshots] = useState<Record<number, YearSnapshot>>(() =>
     readStorage<Record<number, YearSnapshot>>(STORAGE_KEYS.snapshots, {})
   );
+  const [realNotices, setRealNotices] = useState<Record<number, RealTaxNoticeReference>>(() =>
+    readStorage<Record<number, RealTaxNoticeReference>>(STORAGE_KEYS.realNotices, {})
+  );
 
   const [allRules, setAllRules] = useState<FiscalRules[]>(EMBEDDED_RULES);
   const [isCustomRules, setIsCustomRules] = useState(false);
@@ -128,13 +144,15 @@ export const App: React.FC = () => {
     target.setItem(STORAGE_KEYS.household, JSON.stringify(household));
     target.setItem(STORAGE_KEYS.checklist, JSON.stringify(checkedSteps));
     target.setItem(STORAGE_KEYS.snapshots, JSON.stringify(yearSnapshots));
+    target.setItem(STORAGE_KEYS.realNotices, JSON.stringify(realNotices));
     if (ephemeralMode) {
       localStorage.removeItem(STORAGE_KEYS.payslips);
       localStorage.removeItem(STORAGE_KEYS.household);
       localStorage.removeItem(STORAGE_KEYS.checklist);
       localStorage.removeItem(STORAGE_KEYS.snapshots);
+      localStorage.removeItem(STORAGE_KEYS.realNotices);
     }
-  }, [payslips, household, checkedSteps, yearSnapshots, ephemeralMode]);
+  }, [payslips, household, checkedSteps, yearSnapshots, realNotices, ephemeralMode]);
 
   function handleToggleEphemeral(next: boolean) {
     setEphemeralMode(next);
@@ -155,6 +173,7 @@ export const App: React.FC = () => {
     setHousehold(DEFAULT_HOUSEHOLD);
     setCheckedSteps({});
     setYearSnapshots({});
+    setRealNotices({});
     setAllRules(EMBEDDED_RULES);
     setIsCustomRules(false);
     for (const key of Object.values(STORAGE_KEYS)) {
@@ -305,11 +324,44 @@ export const App: React.FC = () => {
     [payslips, household, effectiveRules, allRules]
   );
 
+  function handleSaveRealNotice(ref: RealTaxNoticeReference) {
+    setRealNotices((prev) => ({ ...prev, [ref.incomeYear]: ref }));
+  }
+
+  function handleDeleteRealNotice(year: number) {
+    setRealNotices((prev) => {
+      const next = { ...prev };
+      delete next[year];
+      return next;
+    });
+  }
+
   function handleApplyTaxNotice(notice: ParsedTaxNotice) {
-    setHousehold((prev) => ({
-      ...prev,
-      perAvailableCeiling: notice.perCeilingD1 ?? prev.perAvailableCeiling,
-    }));
+    if (notice.perCeilingD1) {
+      setHousehold((prev) => ({
+        ...prev,
+        perAvailableCeiling: notice.perCeilingD1 ?? prev.perAvailableCeiling,
+      }));
+    }
+    const yr = notice.incomeYear ?? taxResult.detectedIncomeYear - 1;
+    if (
+      notice.impotNetReel !== null ||
+      notice.soldeReel !== null ||
+      notice.rfr !== null ||
+      notice.revenuImposable !== null
+    ) {
+      handleSaveRealNotice({
+        incomeYear: yr,
+        revenuImposableReel: notice.revenuImposable,
+        rfrReel: notice.rfr,
+        impotNetReel: notice.impotNetReel,
+        pasPreleveReel: notice.pasPreleveReel,
+        soldeReel: notice.soldeReel,
+        partsReelles: notice.parts,
+        source: 'pdf',
+        updatedAt: new Date().toISOString(),
+      });
+    }
   }
 
   function handleLoadDemoWithConfirm() {
@@ -531,8 +583,12 @@ export const App: React.FC = () => {
             household={household}
             hasPayslips={payslips.length > 0}
             yearSnapshots={yearSnapshots}
+            realNotices={realNotices}
             onSaveYearSnapshot={handleSaveCurrentYearSnapshot}
             onDeleteYearSnapshot={handleDeleteYearSnapshot}
+            onSaveRealNotice={handleSaveRealNotice}
+            onDeleteRealNotice={handleDeleteRealNotice}
+            onApplyTaxNotice={handleApplyTaxNotice}
             onGoToPayslips={() => setActiveTab('payslips')}
             onLoadDemo={handleLoadDemoWithConfirm}
           />

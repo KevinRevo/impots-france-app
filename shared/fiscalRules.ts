@@ -279,6 +279,75 @@ const COMMON_STABLE = {
 };
 
 /**
+ * Revenus 2024 (déclaration au printemps 2025) — Loi de finances pour 2025.
+ * Valeurs officielles contrôlées avec OpenFisca-France (revalorisation +1,8 %).
+ */
+export const RULES_INCOME_2024: FiscalRules = {
+  id: 'revenus-2024',
+  label: 'Revenus 2024 — déclaration 2025 (Loi de finances pour 2025)',
+  incomeYear: 2024,
+  declarationYear: 2025,
+  status: 'officiel',
+  statusNote:
+    'Barème historique officiel (revenus 2024, déclaration 2025) contrôlé avec OpenFisca-France, utile pour vérifier vos calculs sur votre avis d’impôt 2025.',
+  legalSource: 'Code général des impôts — Loi de finances pour 2025 (revalorisation +1,8 %)',
+  lastUpdated: '2026-12-23',
+  sources: [
+    OFFICIAL_SOURCES.bareme,
+    OFFICIAL_SOURCES.calcul,
+    OFFICIAL_SOURCES.fraisPro,
+    OFFICIAL_SOURCES.openfisca,
+  ],
+  brackets: [
+    { min: 0, max: 11497, rate: 0 },
+    { min: 11497, max: 29315, rate: 0.11 },
+    { min: 29315, max: 83823, rate: 0.3 },
+    { min: 83823, max: 180294, rate: 0.41 },
+    { min: 180294, max: null, rate: 0.45 },
+  ],
+  abattement10: { rate: 0.1, minPerPerson: 504, maxPerPerson: 14426 },
+  pensionAbattement: { rate: 0.1, minPerPensioner: 450, maxPerHousehold: 4399 },
+  quotientFamilial: {
+    capPerHalfPart: 1791,
+    singleParentFirstFullPartCap: 4224,
+    caseLCap: 1069,
+    invalidityComplementaryReduction: 1785,
+    widowComplementaryReduction: 1993,
+  },
+  decote: { singleBase: 889, coupleBase: 1470, rate: 0.4525 },
+  ...COMMON_STABLE,
+  creditsAndReductions: {
+    ...COMMON_STABLE.creditsAndReductions,
+    colucheCap: 1000, // En 2024 le plafond Coluche était à 1 000 € (doublé à 2 000 € en 2025)
+  },
+  cdhr: {
+    ...COMMON_STABLE.cdhr,
+    enabled: false, // La CDHR n'existait pas sur les revenus 2024
+  },
+  telework: { dailyAllowance: 2.7, annualCap: 626.4 },
+  perDefaultCeilingMin: 4399, // 10 % du PASS 2023 (43 992 €)
+  mileageScaleCar: MILEAGE_SCALE_2025,
+  keyChanges: [
+    {
+      title: 'Barème historique revenus 2024 (déclaration 2025)',
+      detail:
+        'Tranches : 0 % jusqu’à 11 497 €, 11 % jusqu’à 29 315 €, 30 % jusqu’à 83 823 €, 41 % jusqu’à 180 294 €, 45 % au-delà.',
+      impactCase: 'Référence historique',
+      category: 'bareme',
+      source: OFFICIAL_SOURCES.bareme,
+    },
+    {
+      title: 'Décote et quotient familial 2024',
+      detail:
+        'Décote : 889 € (personne seule) / 1 470 € (couple). Plafond par demi-part : 1 791 € (4 224 € parent isolé case T).',
+      impactCase: 'Parts / Case T',
+      category: 'bareme',
+      source: OFFICIAL_SOURCES.calcul,
+    },
+  ],
+};
+
+/**
  * Revenus 2025 (déclaration au printemps 2026) — Loi de finances pour 2026.
  * Valeurs contrôlées avec OpenFisca-France (API publique) le 22/12/2026 :
  * barème, décote, plafonds du quotient familial, dons, crédits d'impôt, CEHR, CDHR, seuils de recouvrement.
@@ -431,7 +500,11 @@ export const RULES_INCOME_2026: FiscalRules = {
   ],
 };
 
-export const EMBEDDED_RULES: FiscalRules[] = [RULES_INCOME_2025, RULES_INCOME_2026];
+export const EMBEDDED_RULES: FiscalRules[] = [
+  RULES_INCOME_2024,
+  RULES_INCOME_2025,
+  RULES_INCOME_2026,
+];
 
 /** Compatibilité : ancien nom utilisé par le reste du code */
 export const OFFICIAL_FISCAL_RULES_2026 = RULES_INCOME_2025;

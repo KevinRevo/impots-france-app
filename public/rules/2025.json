@@ -288,7 +288,7 @@
   ],
   "verification": {
     "provider": "OpenFisca-France",
-    "checkedAt": "2026-12-22T14:17:08.784Z",
+    "checkedAt": "2026-12-23T13:13:20.671Z",
     "openfiscaPeriod": "2025-01-01",
     "matched": [
       "Barème progressif",

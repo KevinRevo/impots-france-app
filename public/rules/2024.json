@@ -1,0 +1,276 @@
+{
+  "id": "revenus-2024",
+  "label": "Revenus 2024 — déclaration 2025 (Loi de finances pour 2025)",
+  "incomeYear": 2024,
+  "declarationYear": 2025,
+  "status": "officiel",
+  "statusNote": "Barème historique officiel (revenus 2024, déclaration 2025) contrôlé avec OpenFisca-France, utile pour vérifier vos calculs sur votre avis d’impôt 2025.",
+  "legalSource": "Code général des impôts — Loi de finances pour 2025 (revalorisation +1,8 %)",
+  "lastUpdated": "2026-12-23",
+  "sources": [
+    {
+      "label": "Service-public.fr — Barème de l’impôt sur le revenu",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1419"
+    },
+    {
+      "label": "Service-public.fr — Calcul de l’impôt (décote, plafonnement)",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F34328"
+    },
+    {
+      "label": "Service-public.fr — Frais professionnels : forfait 10 % ou frais réels",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1989"
+    },
+    {
+      "label": "OpenFisca-France — moteur open source de la législation (API publique)",
+      "url": "https://api.fr.openfisca.org/latest/parameters"
+    }
+  ],
+  "brackets": [
+    {
+      "min": 0,
+      "max": 11497,
+      "rate": 0
+    },
+    {
+      "min": 11497,
+      "max": 29315,
+      "rate": 0.11
+    },
+    {
+      "min": 29315,
+      "max": 83823,
+      "rate": 0.3
+    },
+    {
+      "min": 83823,
+      "max": 180294,
+      "rate": 0.41
+    },
+    {
+      "min": 180294,
+      "max": null,
+      "rate": 0.45
+    }
+  ],
+  "abattement10": {
+    "rate": 0.1,
+    "minPerPerson": 504,
+    "maxPerPerson": 14426
+  },
+  "pensionAbattement": {
+    "rate": 0.1,
+    "minPerPensioner": 450,
+    "maxPerHousehold": 4399
+  },
+  "quotientFamilial": {
+    "capPerHalfPart": 1791,
+    "singleParentFirstFullPartCap": 4224,
+    "caseLCap": 1069,
+    "invalidityComplementaryReduction": 1785,
+    "widowComplementaryReduction": 1993
+  },
+  "decote": {
+    "singleBase": 889,
+    "coupleBase": 1470,
+    "rate": 0.4525
+  },
+  "creditsAndReductions": {
+    "colucheRate": 0.75,
+    "colucheCap": 1000,
+    "generalDonationRate": 0.66,
+    "generalDonationIncomeCapRate": 0.2,
+    "homeEmploymentRate": 0.5,
+    "homeEmploymentBaseCap": 12000,
+    "homeEmploymentExtraPerChild": 1500,
+    "homeEmploymentMaxCap": 15000,
+    "childcareRate": 0.5,
+    "childcareCapPerChild": 3500,
+    "unionDuesRate": 0.66,
+    "unionDuesIncomeCapRate": 0.01,
+    "schoolCollege": 61,
+    "schoolLycee": 153,
+    "schoolSuperieur": 183,
+    "globalNichesCap": 10000,
+    "advanceRate": 0.6
+  },
+  "exemptOvertimeCap": 7500,
+  "recovery": {
+    "minBeforeCredits": 61,
+    "minAfterCredits": 12,
+    "minRefund": 8
+  },
+  "installmentThreshold": 300,
+  "cehr": {
+    "singleBand1": 250000,
+    "singleBand2": 500000,
+    "coupleBand1": 500000,
+    "coupleBand2": 1000000,
+    "rate1": 0.03,
+    "rate2": 0.04
+  },
+  "cdhr": {
+    "enabled": false,
+    "singleThreshold": 250000,
+    "coupleThreshold": 500000,
+    "rate": 0.2,
+    "decoteSingleCeiling": 330000,
+    "decoteCoupleCeiling": 660000,
+    "decoteRate": 0.825,
+    "coupleMajoration": 12500,
+    "dependentMajoration": 1500
+  },
+  "microFoncier": {
+    "ceiling": 15000,
+    "abattementRate": 0.3
+  },
+  "capitalIncome": {
+    "pfuIrRate": 0.128,
+    "socialContributionsRate": 0.172,
+    "deductibleCsgRate": 0.068,
+    "dividendAbattementRate": 0.4,
+    "rsuAbattementRate": 0.5,
+    "rsuAbattementCap": 300000
+  },
+  "microEnterprise": {
+    "bicVenteRate": 0.71,
+    "bicServicesRate": 0.5,
+    "bncRate": 0.34,
+    "minAbattement": 305
+  },
+  "electricVehicleBonusRate": 0.2,
+  "telework": {
+    "dailyAllowance": 2.7,
+    "annualCap": 626.4
+  },
+  "perDefaultCeilingMin": 4399,
+  "mileageScaleCar": {
+    "3": [
+      {
+        "maxKm": 5000,
+        "factor": 0.529,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.316,
+        "fixed": 1065
+      },
+      {
+        "maxKm": null,
+        "factor": 0.37,
+        "fixed": 0
+      }
+    ],
+    "4": [
+      {
+        "maxKm": 5000,
+        "factor": 0.606,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.34,
+        "fixed": 1330
+      },
+      {
+        "maxKm": null,
+        "factor": 0.407,
+        "fixed": 0
+      }
+    ],
+    "5": [
+      {
+        "maxKm": 5000,
+        "factor": 0.636,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.357,
+        "fixed": 1395
+      },
+      {
+        "maxKm": null,
+        "factor": 0.427,
+        "fixed": 0
+      }
+    ],
+    "6": [
+      {
+        "maxKm": 5000,
+        "factor": 0.665,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.374,
+        "fixed": 1457
+      },
+      {
+        "maxKm": null,
+        "factor": 0.447,
+        "fixed": 0
+      }
+    ],
+    "7": [
+      {
+        "maxKm": 5000,
+        "factor": 0.697,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.394,
+        "fixed": 1515
+      },
+      {
+        "maxKm": null,
+        "factor": 0.47,
+        "fixed": 0
+      }
+    ]
+  },
+  "keyChanges": [
+    {
+      "title": "Barème historique revenus 2024 (déclaration 2025)",
+      "detail": "Tranches : 0 % jusqu’à 11 497 €, 11 % jusqu’à 29 315 €, 30 % jusqu’à 83 823 €, 41 % jusqu’à 180 294 €, 45 % au-delà.",
+      "impactCase": "Référence historique",
+      "category": "bareme",
+      "source": {
+        "label": "Service-public.fr — Barème de l’impôt sur le revenu",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1419"
+      }
+    },
+    {
+      "title": "Décote et quotient familial 2024",
+      "detail": "Décote : 889 € (personne seule) / 1 470 € (couple). Plafond par demi-part : 1 791 € (4 224 € parent isolé case T).",
+      "impactCase": "Parts / Case T",
+      "category": "bareme",
+      "source": {
+        "label": "Service-public.fr — Calcul de l’impôt (décote, plafonnement)",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F34328"
+      }
+    }
+  ],
+  "verification": {
+    "provider": "OpenFisca-France",
+    "checkedAt": "2026-12-23T13:13:20.485Z",
+    "openfiscaPeriod": "2024-01-01",
+    "matched": [
+      "Barème progressif",
+      "Décote personne seule",
+      "Décote couple",
+      "Taux de décote",
+      "Plafond demi-part",
+      "Plafond parent isolé (case T)",
+      "Plafond case L",
+      "Réduction complémentaire invalidité",
+      "Réduction complémentaire veuf",
+      "Plafond dons Coluche",
+      "Seuil 61 €",
+      "Seuil 12 €"
+    ],
+    "differences": [],
+    "notCovered": []
+  }
+}

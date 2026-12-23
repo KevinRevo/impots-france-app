@@ -123,7 +123,11 @@ describe('Parseur d’avis d’impôt sur le revenu (PDF DGFiP)', () => {
       DIRECTION GÉNÉRALE DES FINANCES PUBLIQUES
       AVIS D'IMPÔT 2026 sur les revenus de l'année 2025
       Nombre de parts : 2,50
+      Revenu imposable : 54 120
       Revenu fiscal de référence : 58 420
+      Total de l'impôt sur le revenu net : 4 185
+      Retenue à la source déjà prélevée : 3 910
+      Somme qu'il vous reste à payer : 275
       Taux de prélèvement à la source du foyer : 6,4 %
       PLAFOND ÉPARGNE RETRAITE
       Plafond total pour les cotisations versées en 2026 : 14 250   9 810
@@ -132,7 +136,11 @@ describe('Parseur d’avis d’impôt sur le revenu (PDF DGFiP)', () => {
     const parsed = parseFrenchTaxNoticeText(noticeText);
     expect(parsed.incomeYear).toBe(2025);
     expect(parsed.parts).toBe(2.5);
+    expect(parsed.revenuImposable).toBe(54120);
     expect(parsed.rfr).toBe(58420);
+    expect(parsed.impotNetReel).toBe(4185);
+    expect(parsed.pasPreleveReel).toBe(3910);
+    expect(parsed.soldeReel).toBe(275);
     expect(parsed.pasRate).toBe(6.4);
     expect(parsed.perCeilingD1).toBe(14250);
     expect(parsed.perCeilingD2).toBe(9810);
