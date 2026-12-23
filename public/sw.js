@@ -1,4 +1,4 @@
-const CACHE_NAME = 'calculir-v3';
+const CACHE_NAME = 'calculir-v4';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -25,8 +25,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Toujours réseau d'abord pour les pages HTML (navigation) et fichiers JSON
-  // afin que chaque mise à jour déployée soit immédiatement visible.
+  // Toujours revalider auprès du réseau (contourne le max-age=600 de GitHub Pages)
+  // pour les pages HTML et fichiers JSON, avec secours hors connexion.
   const isNavigationOrData =
     req.mode === 'navigate' ||
     url.pathname.endsWith('/') ||
@@ -35,10 +35,12 @@ self.addEventListener('fetch', (event) => {
 
   if (isNavigationOrData) {
     event.respondWith(
-      fetch(req)
+      fetch(new Request(req, { cache: 'no-cache' }))
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+          }
           return res;
         })
         .catch(() => caches.match(req))
@@ -46,16 +48,20 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Assets hashés par Vite (/assets/index-XXXX.js) : cache d'abord, puis réseau
-  event.respondWith(
-    caches.match(req).then(
-      (cached) =>
-        cached ||
-        fetch(req).then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, clone));
-          return res;
-        })
-    )
-  );
+  // Uniquement les assets immutables hashés par Vite (/assets/...) en cache-first
+  if (url.pathname.includes('/assets/')) {
+    event.respondWith(
+      caches.match(req).then(
+        (cached) =>
+          cached ||
+          fetch(req).then((res) => {
+            if (res && res.ok) {
+              const clone = res.clone();
+              caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+            }
+            return res;
+          })
+      )
+    );
+  }
 });
