@@ -476,5 +476,7 @@ describe('Moteur fiscal français — cas de référence (vérifiés OpenFisca /
     // Somme 11 mois (43403.44 + 9*3320 + 3318.26 = 76601.70) + 1 mois restant à 3318.26 = 79919.96 -> 79920 €
     expect(res11.declarant1.annualNetImposable).toBe(79920);
     expect(res11.declarant1.usedProjection).toBe(true);
+    // Le dernier taux PAS (18,6 %) est déjà proche du taux recommandé (~18 %) -> pas d'alerte redondante "trop bas"
+    expect(res11.pasAlert.level).toBe('already_aligned');
   });
 });

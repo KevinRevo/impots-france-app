@@ -110,18 +110,32 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
             result.pasAlert.level === 'too_low' ? 'alert-warning' : 'alert-info'
           }`}
         >
-          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          {result.pasAlert.level === 'too_low' ? (
+            <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          ) : (
+            <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          )}
           <div style={{ flex: 1 }}>
-            <strong>Alerte prélèvement à la source :</strong> {result.pasAlert.message}{' '}
-            <a
-              href="https://www.impots.gouv.fr/accueil"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ fontWeight: 700 }}
-            >
-              Moduler sur impots.gouv.fr{' '}
-              <ExternalLink size={12} style={{ verticalAlign: 'middle' }} />
-            </a>
+            <strong>
+              {result.pasAlert.level === 'already_aligned'
+                ? 'Information prélèvement à la source :'
+                : 'Alerte prélèvement à la source :'}
+            </strong>{' '}
+            {result.pasAlert.message}
+            {result.pasAlert.level !== 'already_aligned' && (
+              <>
+                {' '}
+                <a
+                  href="https://www.impots.gouv.fr/accueil"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontWeight: 700 }}
+                >
+                  Moduler sur impots.gouv.fr{' '}
+                  <ExternalLink size={12} style={{ verticalAlign: 'middle' }} />
+                </a>
+              </>
+            )}
           </div>
         </div>
       )}
