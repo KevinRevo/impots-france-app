@@ -154,9 +154,11 @@ export interface CouplePasComparison {
 }
 
 export interface PasModulationAlert {
-  level: 'ok' | 'already_aligned' | 'too_low' | 'too_high';
-  currentAvgRate: number | null;
-  latestRate: number | null;
+  level: 'ok' | 'already_aligned' | 'past_year_info' | 'too_low' | 'too_high';
+  currentAvgRate: number | null; // Taux moyen sur l'année affichée
+  latestRate: number | null; // Dernier taux de l'année affichée
+  latestGlobalRate: number | null; // Dernier taux enregistré toutes années confondues
+  latestGlobalLabel: string | null; // Ex. "Décembre 2026"
   recommendedRate: number;
   estimatedBalance: number;
   message: string;
@@ -449,11 +451,12 @@ function summarizeDeclarantPayslips(
 
   if (mine.length > 0) {
     const latest = mine[mine.length - 1];
+    // Toujours privilégier le taux effectif réel (PAS / Net imposable) pour refléter toute édition manuelle
     latestPasRate =
-      latest.pasRate !== null && latest.pasRate !== undefined
-        ? latest.pasRate
-        : latest.netImposable > 0 && latest.pasWithheld > 0
+      latest.netImposable > 0 && latest.pasWithheld > 0
         ? Math.round((latest.pasWithheld / latest.netImposable) * 1000) / 10
+        : latest.pasRate !== null && latest.pasRate !== undefined
+        ? latest.pasRate
         : null;
     const sumNet = mine.reduce((acc, p) => acc + (p.netImposable || 0), 0);
     const sumPas = mine.reduce((acc, p) => acc + (p.pasWithheld || 0), 0);
@@ -1089,37 +1092,86 @@ export function calculateFrenchIncomeTax(
     }
   }
 
-  // Alerte sur le taux de prélèvement à la source (distingue taux récent vs moyenne annuelle)
+  // Alerte sur le taux de prélèvement à la source :
+  // distingue le taux moyen de l'année affichée, le dernier taux de l'année affichée,
+  // et le dernier taux réellement enregistré toutes années confondues.
   const currentAvgRate =
     totalRevenusSoumisPas > 0 && totalPasAlreadyPaid > 0
       ? Math.round((totalPasAlreadyPaid / totalRevenusSoumisPas) * 1000) / 10
       : declarant1.latestPasRate;
   const latestRate = !isCouple ? declarant1.latestPasRate : null;
 
+  const d1AllSorted = payslips
+    .filter((p) => p.declarant === 1)
+    .sort((a, b) => a.year - b.year || a.month - b.month);
+  const newestGlobal = d1AllSorted.length > 0 ? d1AllSorted[d1AllSorted.length - 1] : null;
+  const latestGlobalRate =
+    !isCouple && newestGlobal
+      ? newestGlobal.netImposable > 0 && newestGlobal.pasWithheld > 0
+        ? Math.round((newestGlobal.pasWithheld / newestGlobal.netImposable) * 1000) / 10
+        : newestGlobal.pasRate ?? null
+      : null;
+  const latestGlobalLabel = newestGlobal ? newestGlobal.label : null;
+
+  const currentCalendarYear = new Date().getFullYear();
+  const isPastYear = detectedIncomeYear < currentCalendarYear;
+
   let pasAlert: PasModulationAlert;
-  if (soldeAPayer > rules.installmentThreshold) {
+  if (isPastYear) {
+    const recentNote =
+      latestGlobalRate !== null && newestGlobal && newestGlobal.year > detectedIncomeYear
+        ? ` Votre dernier taux enregistré (${latestGlobalLabel}) est déjà à ${latestGlobalRate} %.`
+        : '';
+    pasAlert = {
+      level: 'past_year_info',
+      currentAvgRate,
+      latestRate,
+      latestGlobalRate,
+      latestGlobalLabel,
+      recommendedRate: recommendedPasRate,
+      estimatedBalance: soldeAPayer,
+      message: `Année passée (${detectedIncomeYear}) : votre taux moyen sur l’année était de ${
+        currentAvgRate ?? '—'
+      } %${
+        latestRate !== null ? ` (dernier mois ${detectedIncomeYear} : ${latestRate} %)` : ''
+      } pour un taux d’équilibre de ${recommendedPasRate} %.${recentNote}`,
+    };
+  } else if (soldeAPayer > rules.installmentThreshold) {
+    const effectiveRecentRate = latestGlobalRate ?? latestRate;
     const isLatestRateAlreadyAligned =
-      latestRate !== null && Math.abs(recommendedPasRate - latestRate) <= 1.2;
+      effectiveRecentRate !== null && Math.abs(recommendedPasRate - effectiveRecentRate) <= 1.2;
 
     if (isLatestRateAlreadyAligned) {
       pasAlert = {
         level: 'already_aligned',
         currentAvgRate,
         latestRate,
+        latestGlobalRate,
+        latestGlobalLabel,
         recommendedRate: recommendedPasRate,
         estimatedBalance: soldeAPayer,
-        message: `Votre dernier taux de prélèvement à la source (${latestRate} %) est déjà aligné avec le taux recommandé (${recommendedPasRate} %). Le solde estimé de ${soldeAPayer.toLocaleString('fr-FR')} € provient d’un taux plus bas en début d’année (moyenne annuelle : ${currentAvgRate ?? latestRate} %) : inutile de modifier votre taux si vos revenus restent comparables.`,
+        message: `Votre dernier taux enregistré (${effectiveRecentRate} %${
+          latestGlobalLabel ? ` — ${latestGlobalLabel}` : ''
+        }) est déjà aligné avec le taux recommandé (${recommendedPasRate} %). Le solde estimé de ${soldeAPayer.toLocaleString('fr-FR')} € provient d’un taux moyen plus bas sur l’ensemble de l’année (${
+          currentAvgRate ?? effectiveRecentRate
+        } %) : inutile de modifier votre taux si vos revenus restent comparables.`,
       };
     } else {
       pasAlert = {
         level: 'too_low',
         currentAvgRate,
         latestRate,
+        latestGlobalRate,
+        latestGlobalLabel,
         recommendedRate: recommendedPasRate,
         estimatedBalance: soldeAPayer,
-        message: `Votre prélèvement à la source actuel${
-          latestRate !== null ? ` (${latestRate} %)` : ''
-        } semble trop bas : un solde d’environ ${soldeAPayer.toLocaleString('fr-FR')} € resterait à régler à l’automne. Vous pouvez actualiser votre taux vers ${recommendedPasRate} % sur impots.gouv.fr.`,
+        message: `Votre dernier taux enregistré${
+          effectiveRecentRate !== null
+            ? ` (${effectiveRecentRate} %${latestGlobalLabel ? ` — ${latestGlobalLabel}` : ''})`
+            : ''
+        } (moyenne annuelle : ${
+          currentAvgRate ?? '—'
+        } %) semble inférieur au taux d’équilibre (${recommendedPasRate} %) : un solde d’environ ${soldeAPayer.toLocaleString('fr-FR')} € resterait à régler à l’automne. Vous pouvez actualiser votre taux vers ${recommendedPasRate} % sur impots.gouv.fr.`,
       };
     }
   } else if (soldeAPayer < -300 && januaryAdvanceReceived === 0) {
@@ -1127,15 +1179,23 @@ export function calculateFrenchIncomeTax(
       level: 'too_high',
       currentAvgRate,
       latestRate,
+      latestGlobalRate,
+      latestGlobalLabel,
       recommendedRate: recommendedPasRate,
       estimatedBalance: soldeAPayer,
-      message: `Votre taux actuel prélève davantage que votre impôt final (trop-perçu estimé : ${Math.abs(soldeAPayer).toLocaleString('fr-FR')} €, remboursé à l’été).`,
+      message: `Votre taux moyen de l’année (${
+        currentAvgRate ?? '—'
+      } %) prélève davantage que votre impôt final (trop-perçu estimé : ${Math.abs(
+        soldeAPayer
+      ).toLocaleString('fr-FR')} €, remboursé à l’été).`,
     };
   } else {
     pasAlert = {
       level: 'ok',
       currentAvgRate,
       latestRate,
+      latestGlobalRate,
+      latestGlobalLabel,
       recommendedRate: recommendedPasRate,
       estimatedBalance: soldeAPayer,
       message: 'Votre prélèvement à la source est globalement cohérent avec votre impôt estimé.',

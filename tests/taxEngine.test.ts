@@ -489,5 +489,7 @@ describe('Moteur fiscal français — cas de référence (vérifiés OpenFisca /
     expect(res2024.rulesUsed.id).toBe('revenus-2024');
     // RNI = 36 000 € -> (29315 - 11497)*0.11 + (36000 - 29315)*0.30 = 1959.98 + 2005.50 = 3965 €
     expect(res2024.impotNetTotal).toBe(3965);
+    // Pour une année passée (2024), pas d'alerte "modulez votre taux actuel"
+    expect(res2024.pasAlert.level).toBe('past_year_info');
   });
 });

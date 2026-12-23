@@ -211,12 +211,14 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
           )}
           <div style={{ flex: 1 }}>
             <strong>
-              {result.pasAlert.level === 'already_aligned'
+              {result.pasAlert.level === 'past_year_info'
+                ? `Rappel PAS (${result.detectedIncomeYear}) :`
+                : result.pasAlert.level === 'already_aligned'
                 ? 'Information prélèvement à la source :'
                 : 'Alerte prélèvement à la source :'}
             </strong>{' '}
             {result.pasAlert.message}
-            {result.pasAlert.level !== 'already_aligned' && (
+            {result.pasAlert.level === 'too_low' || result.pasAlert.level === 'too_high' ? (
               <>
                 {' '}
                 <a
@@ -229,7 +231,7 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                   <ExternalLink size={12} style={{ verticalAlign: 'middle' }} />
                 </a>
               </>
-            )}
+            ) : null}
           </div>
         </div>
       )}
