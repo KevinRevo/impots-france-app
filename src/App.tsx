@@ -365,15 +365,19 @@ export const App: React.FC = () => {
   }
 
   function handleLoadDemoWithConfirm() {
+    const existingForYear = payslips.filter((p) => p.year === targetIncomeYear);
     if (
-      payslips.length > 0 &&
+      existingForYear.length > 0 &&
       !window.confirm(
-        `Vous avez déjà ${payslips.length} fiche(s) enregistrée(s). Remplacer toutes vos fiches par l’exemple de démonstration ?`
+        `Vous avez déjà ${existingForYear.length} fiche(s) pour ${targetIncomeYear}. Les remplacer par l’exemple de démonstration ${targetIncomeYear} ? (Les autres années sont conservées.)`
       )
     ) {
       return;
     }
-    setPayslips(createDemoPayslips(2026));
+    setPayslips((prev) => [
+      ...prev.filter((p) => p.year !== targetIncomeYear),
+      ...createDemoPayslips(targetIncomeYear),
+    ]);
   }
 
   function handleSaveCurrentYearSnapshot() {
@@ -486,13 +490,39 @@ export const App: React.FC = () => {
           </div>
 
           <div className="header-actions">
+            <select
+              aria-label="Choisir l’année fiscale active"
+              className="select"
+              style={{
+                width: 'auto',
+                padding: '0.32rem 0.65rem',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+              }}
+              value={String(targetIncomeYear)}
+              onChange={(e) =>
+                setHousehold((prev) => ({
+                  ...prev,
+                  incomeYearMode: Number(e.target.value),
+                }))
+              }
+            >
+              {allRules
+                .slice()
+                .sort((a, b) => b.incomeYear - a.incomeYear)
+                .map((r) => (
+                  <option key={r.incomeYear} value={r.incomeYear}>
+                    Revenus {r.incomeYear} → Impôts {r.declarationYear}
+                    {r.incomeYear === 2025 ? ' (N−1)' : ''}
+                  </option>
+                ))}
+            </select>
             <span
               className={`pill ${
                 effectiveRules.status === 'officiel' ? 'pill-success' : 'pill-warning'
               }`}
             >
-              Revenus {effectiveRules.incomeYear} (
-              {effectiveRules.status === 'officiel' ? 'officiel' : 'provisoire'})
+              {effectiveRules.status === 'officiel' ? 'Barème officiel' : 'Barème provisoire'}
             </span>
             {ephemeralMode && (
               <span className="pill" title="Aucune donnée enregistrée après fermeture">
@@ -535,7 +565,8 @@ export const App: React.FC = () => {
             className={`nav-tab ${activeTab === 'payslips' ? 'active' : ''}`}
             onClick={() => setActiveTab('payslips')}
           >
-            <FileSpreadsheet size={16} /> Fiches de paie ({payslips.length})
+            <FileSpreadsheet size={16} /> Fiches de paie (
+            {payslips.filter((p) => p.year === targetIncomeYear).length})
           </button>
           <button
             type="button"
@@ -581,7 +612,7 @@ export const App: React.FC = () => {
             result={taxResult}
             payslips={payslips}
             household={household}
-            hasPayslips={payslips.length > 0}
+            hasPayslips={payslips.some((p) => p.year === targetIncomeYear)}
             yearSnapshots={yearSnapshots}
             realNotices={realNotices}
             onSaveYearSnapshot={handleSaveCurrentYearSnapshot}
@@ -597,6 +628,7 @@ export const App: React.FC = () => {
         {activeTab === 'payslips' && (
           <PayslipManager
             payslips={payslips}
+            activeIncomeYear={targetIncomeYear}
             isCouple={household.maritalStatus === 'married_pacs'}
             projectionMode={household.projectionMode}
             onProjectionModeChange={(projectionMode) =>
@@ -619,7 +651,15 @@ export const App: React.FC = () => {
             onDeletePayslip={(id) =>
               setPayslips((prev) => prev.filter((p) => p.id !== id))
             }
-            onClearAll={() => setPayslips([])}
+            onClearAll={() => {
+              if (
+                window.confirm(
+                  `Effacer uniquement les fiches de l’année ${targetIncomeYear} ? Les autres années seront conservées.`
+                )
+              ) {
+                setPayslips((prev) => prev.filter((p) => p.year !== targetIncomeYear));
+              }
+            }}
             onLoadDemo={handleLoadDemoWithConfirm}
             onApplyTaxNotice={handleApplyTaxNotice}
           />

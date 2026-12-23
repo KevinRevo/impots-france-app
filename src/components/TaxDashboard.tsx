@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -68,9 +68,18 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
 
   const [perTestAmount, setPerTestAmount] = useState<number>(2000);
   const noticeFileRef = useRef<HTMLInputElement | null>(null);
-  const [refYear, setRefYear] = useState<number>(() => result.detectedIncomeYear - 1);
+  const [refYear, setRefYear] = useState<number>(() =>
+    result.detectedIncomeYear <= 2025 ? result.detectedIncomeYear : 2025
+  );
   const [importingNotice, setImportingNotice] = useState(false);
   const [noticeImportMsg, setNoticeImportMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Si l'utilisateur consulte une année passée (2024 ou 2025), aligner automatiquement l'avis réel sur cette année
+    if (result.detectedIncomeYear <= 2025) {
+      setRefYear(result.detectedIncomeYear);
+    }
+  }, [result.detectedIncomeYear]);
 
   const activeRealNotice: RealTaxNoticeReference = realNotices[refYear] ?? {
     incomeYear: refYear,

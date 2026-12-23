@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -23,6 +23,7 @@ import {
 
 interface PayslipManagerProps {
   payslips: PayslipEntry[];
+  activeIncomeYear: number;
   isCouple: boolean;
   projectionMode: 'cumul_or_sum' | 'annualize_12_months' | 'cumul_plus_remaining';
   onProjectionModeChange: (
@@ -48,6 +49,7 @@ interface PendingReviewItem {
 
 export const PayslipManager: React.FC<PayslipManagerProps> = ({
   payslips,
+  activeIncomeYear,
   isCouple,
   projectionMode,
   onProjectionModeChange,
@@ -71,7 +73,11 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
 
   // Formulaire ajout manuel (accepte virgule ou point)
   const [manualMonth, setManualMonth] = useState<number>(new Date().getMonth() + 1);
-  const [manualYear, setManualYear] = useState<number>(2026);
+  const [manualYear, setManualYear] = useState<number>(activeIncomeYear);
+
+  useEffect(() => {
+    setManualYear(activeIncomeYear);
+  }, [activeIncomeYear]);
   const [manualDeclarant, setManualDeclarant] = useState<1 | 2>(1);
   const [manualNetImposable, setManualNetImposable] = useState<string>('2950');
   const [manualCumulNet, setManualCumulNet] = useState<string>('');
@@ -257,9 +263,10 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
     }
   }
 
-  const sorted = [...payslips].sort(
-    (a, b) => a.declarant - b.declarant || a.year - b.year || a.month - b.month
-  );
+  const sorted = payslips
+    .filter((p) => p.year === activeIncomeYear)
+    .sort((a, b) => a.declarant - b.declarant || a.year - b.year || a.month - b.month);
+  const otherYearsCount = payslips.length - sorted.length;
 
   return (
     <div className="stack">
@@ -290,7 +297,7 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
               </select>
             )}
             <button type="button" className="btn btn-sm" onClick={onLoadDemo}>
-              <Sparkles size={15} /> Exemple 12 mois (2026)
+              <Sparkles size={15} /> Exemple 12 mois ({activeIncomeYear})
             </button>
           </div>
         </div>
@@ -861,20 +868,31 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
       <section className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Fiches de paie enregistrées ({payslips.length})</h2>
+            <h2 className="card-title">
+              Fiches de paie {activeIncomeYear} ({sorted.length})
+            </h2>
             <p className="card-subtitle">
               Tous les montants restent modifiables directement dans le tableau.
+              {otherYearsCount > 0 && (
+                <>
+                  {' '}
+                  <strong>
+                    ({otherYearsCount} fiche{otherYearsCount > 1 ? 's' : ''} d’autres années
+                    conservée{otherYearsCount > 1 ? 's' : ''} séparément)
+                  </strong>
+                </>
+              )}
             </p>
           </div>
-          {payslips.length > 0 && (
+          {sorted.length > 0 && (
             <button type="button" className="btn btn-danger btn-sm" onClick={onClearAll}>
-              <Trash2 size={15} /> Tout effacer
+              <Trash2 size={15} /> Effacer l’année {activeIncomeYear}
             </button>
           )}
         </div>
 
         {sorted.length > 0 && (() => {
-          const activeYear = sorted[sorted.length - 1].year;
+          const activeYear = activeIncomeYear;
           const shortMonths = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
           const declarantsToShow: (1 | 2)[] = isCouple ? [1, 2] : [1];
           return (
