@@ -115,6 +115,7 @@ export const App: React.FC = () => {
   const [isCustomRules, setIsCustomRules] = useState(false);
   const [govUpdates, setGovUpdates] = useState<GovUpdatesResponse | null>(null);
   const [loadingUpdates, setLoadingUpdates] = useState(false);
+  const [refreshStatus, setRefreshStatus] = useState<string | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -166,25 +167,77 @@ export const App: React.FC = () => {
 
   async function loadGovUpdates(force = false) {
     setLoadingUpdates(true);
-    try {
-      const res = await fetch(`/api/gov-updates${force ? '?refresh=true' : ''}`);
-      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
-        const data = (await res.json()) as GovUpdatesResponse;
-        setGovUpdates(data);
-        return;
-      }
-    } catch {
-      // Mode statique (GitHub Pages)
-    }
+    if (force) setRefreshStatus(null);
+    const nowTime = new Date().toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
 
     try {
-      const staticRes = await fetch(`./gov-updates.json?t=${Date.now()}`);
-      if (staticRes.ok) {
+      // 1. Mode serveur local (Express) : synchronisation directe des flux RSS
+      try {
+        const res = await fetch(`/api/gov-updates${force ? '?refresh=true' : ''}`, {
+          cache: 'no-store',
+        });
+        if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+          const data = (await res.json()) as GovUpdatesResponse;
+          setGovUpdates(data);
+          if (force) {
+            setRefreshStatus(
+              `Synchronisé en direct à ${nowTime} (${data.items.length} actualités chargées).`
+            );
+          }
+          return;
+        }
+      } catch {
+        // Mode statique (GitHub Pages)
+      }
+
+      // 2. Mode statique (GitHub Pages) : recharge gov-updates.json + rules/index.json + contrôle live OpenFisca
+      const [staticRes, rulesRes] = await Promise.all([
+        fetch(`./gov-updates.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null),
+        fetch(`./rules/index.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null),
+      ]);
+
+      let loadedCount = 0;
+      if (staticRes?.ok) {
         const data = (await staticRes.json()) as GovUpdatesResponse;
         setGovUpdates(data);
+        loadedCount = data.items.length;
       }
-    } catch {
-      // Silencieux
+
+      if (rulesRes?.ok && rulesRes.headers.get('content-type')?.includes('application/json')) {
+        const rulesData = (await rulesRes.json()) as { rules?: FiscalRules[] };
+        if (Array.isArray(rulesData.rules) && rulesData.rules.length > 0) {
+          setAllRules((prev) => mergeRules(prev, rulesData.rules!));
+        }
+      }
+
+      if (force) {
+        let openfiscaNote = '';
+        try {
+          const ofRes = await fetch(
+            'https://api.fr.openfisca.org/latest/parameter/impot_revenu.bareme_ir_depuis_1945.bareme'
+          );
+          if (ofRes.ok) {
+            const ofJson = (await ofRes.json()) as { brackets?: Record<string, unknown> };
+            const latestDate = Object.keys(ofJson.brackets ?? {})
+              .sort()
+              .pop();
+            if (latestDate) {
+              openfiscaNote = ` • OpenFisca-France vérifié en direct (dernier barème publié : ${latestDate}).`;
+            }
+          }
+        } catch {
+          // Hors ligne ou bloqué
+        }
+        setRefreshStatus(
+          loadedCount > 0
+            ? `Vérifié à ${nowTime} — ${loadedCount} actualités à jour (synchronisation quotidienne GitHub Actions)${openfiscaNote}`
+            : `Impossible de joindre les sources à ${nowTime} (vérifiez votre connexion).`
+        );
+      }
     } finally {
       setLoadingUpdates(false);
     }
@@ -540,6 +593,7 @@ export const App: React.FC = () => {
           <GovUpdatesPanel
             updates={govUpdates}
             loading={loadingUpdates}
+            refreshStatus={refreshStatus}
             onRefresh={() => void loadGovUpdates(true)}
             fiscalRules={activeBaseRule}
             allRules={allRules}

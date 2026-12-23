@@ -35,6 +35,7 @@ export interface GovUpdatesResponse {
 interface GovUpdatesPanelProps {
   updates: GovUpdatesResponse | null;
   loading: boolean;
+  refreshStatus?: string | null;
   onRefresh: () => void;
   fiscalRules: FiscalRules;
   allRules: FiscalRules[];
@@ -46,6 +47,7 @@ interface GovUpdatesPanelProps {
 export const GovUpdatesPanel: React.FC<GovUpdatesPanelProps> = ({
   updates,
   loading,
+  refreshStatus,
   onRefresh,
   fiscalRules,
   allRules,
@@ -133,6 +135,13 @@ export const GovUpdatesPanel: React.FC<GovUpdatesPanelProps> = ({
             </button>
           </div>
         </div>
+
+        {refreshStatus && (
+          <div className="alert alert-success" style={{ marginBottom: '0.85rem' }}>
+            <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>{refreshStatus}</span>
+          </div>
+        )}
 
         {updates && (
           <div
