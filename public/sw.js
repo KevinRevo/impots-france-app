@@ -1,9 +1,9 @@
-const CACHE_NAME = 'calculir-v2';
+const CACHE_NAME = 'calculir-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg'])
+      cache.addAll(['./manifest.webmanifest', './icon.svg'])
     )
   );
   self.skipWaiting();
@@ -25,8 +25,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Données dynamiques (actualités et barèmes JSON) : réseau d'abord, cache en secours hors connexion
-  if (url.pathname.endsWith('.json')) {
+  // Toujours réseau d'abord pour les pages HTML (navigation) et fichiers JSON
+  // afin que chaque mise à jour déployée soit immédiatement visible.
+  const isNavigationOrData =
+    req.mode === 'navigate' ||
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.json');
+
+  if (isNavigationOrData) {
     event.respondWith(
       fetch(req)
         .then((res) => {
@@ -39,7 +46,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Ressources statiques : cache d'abord, puis réseau
+  // Assets hashés par Vite (/assets/index-XXXX.js) : cache d'abord, puis réseau
   event.respondWith(
     caches.match(req).then(
       (cached) =>

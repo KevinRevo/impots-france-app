@@ -662,6 +662,9 @@ export const App: React.FC = () => {
             }}
             onLoadDemo={handleLoadDemoWithConfirm}
             onApplyTaxNotice={handleApplyTaxNotice}
+            onSwitchYear={(year) =>
+              setHousehold((prev) => ({ ...prev, incomeYearMode: year }))
+            }
           />
         )}
 

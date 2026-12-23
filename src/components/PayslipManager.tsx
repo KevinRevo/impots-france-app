@@ -35,6 +35,7 @@ interface PayslipManagerProps {
   onClearAll: () => void;
   onLoadDemo: () => void;
   onApplyTaxNotice: (notice: ParsedTaxNotice) => void;
+  onSwitchYear?: (year: number) => void;
 }
 
 interface PendingReviewItem {
@@ -59,6 +60,7 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
   onClearAll,
   onLoadDemo,
   onApplyTaxNotice,
+  onSwitchYear,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const noticeInputRef = useRef<HTMLInputElement | null>(null);
@@ -527,6 +529,34 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* Alerte année différente de l'année active */}
+                {item.entry.year !== activeIncomeYear && (
+                  <div
+                    className="alert alert-info"
+                    style={{
+                      padding: '0.55rem 0.75rem',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span>
+                      <strong>Année {item.entry.year} détectée :</strong> cette fiche sera
+                      rangée séparément dans le dossier <strong>Revenus {item.entry.year}</strong>{' '}
+                      sans jamais se mélanger avec {activeIncomeYear}.
+                    </span>
+                    {onSwitchYear && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onSwitchYear(item.entry.year)}
+                      >
+                        Afficher Revenus {item.entry.year}
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Alerte doublon (#1) */}
                 {(() => {
