@@ -25,7 +25,22 @@ export const DeclarationAssistant: React.FC<DeclarationAssistantProps> = ({
   onExportJson,
 }) => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
-  const [department, setDepartment] = useState<string>('75');
+  const [department, setDepartment] = useState<string>(() => {
+    try {
+      return localStorage.getItem('impots_fr_department_v1') || '75';
+    } catch {
+      return '75';
+    }
+  });
+
+  function handleDepartmentChange(val: string) {
+    setDepartment(val);
+    try {
+      localStorage.setItem('impots_fr_department_v1', val);
+    } catch {
+      // Silencieux en mode navigation privée stricte
+    }
+  }
 
   const declYear = result.rulesUsed.declarationYear;
 
@@ -363,7 +378,7 @@ export const DeclarationAssistant: React.FC<DeclarationAssistantProps> = ({
                 style={{ width: 82, padding: '0.3rem 0.5rem' }}
                 placeholder="ex. 93"
                 value={department}
-                onChange={(e) => setDepartment(e.target.value)}
+                onChange={(e) => handleDepartmentChange(e.target.value)}
               />
             </div>
             <div>

@@ -259,6 +259,18 @@ export const App: React.FC = () => {
     }));
   }
 
+  function handleLoadDemoWithConfirm() {
+    if (
+      payslips.length > 0 &&
+      !window.confirm(
+        `Vous avez déjà ${payslips.length} fiche(s) enregistrée(s). Remplacer toutes vos fiches par l’exemple de démonstration ?`
+      )
+    ) {
+      return;
+    }
+    setPayslips(createDemoPayslips(2026));
+  }
+
   function handleSaveCurrentYearSnapshot() {
     const snap: YearSnapshot = {
       incomeYear: taxResult.detectedIncomeYear,
@@ -469,7 +481,7 @@ export const App: React.FC = () => {
             onSaveYearSnapshot={handleSaveCurrentYearSnapshot}
             onDeleteYearSnapshot={handleDeleteYearSnapshot}
             onGoToPayslips={() => setActiveTab('payslips')}
-            onLoadDemo={() => setPayslips(createDemoPayslips(2026))}
+            onLoadDemo={handleLoadDemoWithConfirm}
           />
         )}
 
@@ -499,7 +511,7 @@ export const App: React.FC = () => {
               setPayslips((prev) => prev.filter((p) => p.id !== id))
             }
             onClearAll={() => setPayslips([])}
-            onLoadDemo={() => setPayslips(createDemoPayslips(2026))}
+            onLoadDemo={handleLoadDemoWithConfirm}
             onApplyTaxNotice={handleApplyTaxNotice}
           />
         )}

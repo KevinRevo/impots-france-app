@@ -183,7 +183,9 @@ export interface TaxCalculationResult {
     capitalTaxableInBareme: number;
     capitalPfuIr: number;
     deductibleCsgAmount: number;
-    socialContributions: number; // Prélèvements sociaux 17,2 % sur patrimoine / placements
+    socialContributions: number; // Total prélèvements sociaux 17,2 %
+    socialContributionsDueDgfip: number; // Part appelée par la DGFiP (foncier + RSU)
+    socialContributionsBankWithheld: number; // Part placements / PV / BSPCE
   };
   parts: number;
   baseParts: number;
@@ -424,6 +426,7 @@ function computeRawTaxForParts(
 
 function summarizeDeclarantPayslips(
   declarant: 1 | 2,
+  targetIncomeYear: number,
   payslips: PayslipEntry[],
   unemploymentAndIj: number,
   expenseMode: ExpenseMode,
@@ -431,8 +434,9 @@ function summarizeDeclarantPayslips(
   projectionMode: 'cumul_or_sum' | 'annualize_12_months' | 'cumul_plus_remaining',
   rules: FiscalRules
 ): DeclarantSummary {
+  // B3 : filtre strict sur l'année de revenus active pour ne jamais mélanger 2025 et 2026
   const mine = payslips
-    .filter((p) => p.declarant === declarant)
+    .filter((p) => p.declarant === declarant && p.year === targetIncomeYear)
     .sort((a, b) => a.year - b.year || a.month - b.month);
 
   let annualSalaryOnly = 0;
@@ -715,6 +719,7 @@ export function calculateFrenchIncomeTax(
 
   const declarant1 = summarizeDeclarantPayslips(
     1,
+    detectedIncomeYear,
     payslips,
     other.unemploymentAndIjD1,
     input.declarant1ExpenseMode,
@@ -726,6 +731,7 @@ export function calculateFrenchIncomeTax(
   const declarant2 = isCouple
     ? summarizeDeclarantPayslips(
         2,
+        detectedIncomeYear,
         payslips,
         other.unemploymentAndIjD2,
         input.declarant2ExpenseMode,
@@ -833,11 +839,14 @@ export function calculateFrenchIncomeTax(
     (capitalChosenMode === 'bareme' ? capitalDeductibleCsgIfBareme : 0);
   const deductionsRevenuGlobal = baseDeductions + deductibleCsgAmount;
 
-  // Prélèvements sociaux (17,2 %) sur revenus du patrimoine et placements
-  const socialContributions = Math.round(
-    (foncierTaxable + capitalGross + rsuGross + bspceGross) *
-      rules.capitalIncome.socialContributionsRate
+  // Prélèvements sociaux (17,2 %) : distinction entre part appelée par la DGFiP (foncier + RSU) et placements/PV/BSPCE
+  const socialContributionsDueDgfip = Math.round(
+    (foncierTaxable + rsuGross) * rules.capitalIncome.socialContributionsRate
   );
+  const socialContributionsBankWithheld = Math.round(
+    (capitalGross + bspceGross) * rules.capitalIncome.socialContributionsRate
+  );
+  const socialContributions = socialContributionsDueDgfip + socialContributionsBankWithheld;
 
   const revenuBrutGlobal = baseRevenuBrutSansCapital + capitalTaxableInBareme;
   const revenuNetImposable = Math.max(0, revenuBrutGlobal - deductionsRevenuGlobal);
@@ -1551,6 +1560,8 @@ export function calculateFrenchIncomeTax(
       capitalPfuIr,
       deductibleCsgAmount,
       socialContributions,
+      socialContributionsDueDgfip,
+      socialContributionsBankWithheld,
     },
     parts,
     baseParts,

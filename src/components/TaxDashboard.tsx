@@ -518,16 +518,28 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
                     {formatEur(Math.abs(result.soldeAPayer))}
                   </td>
                 </tr>
-                {result.otherIncomesSummary.socialContributions > 0 && (
+                {result.otherIncomesSummary.socialContributionsDueDgfip > 0 && (
                   <tr style={{ background: 'var(--surface-subtle)' }}>
                     <td>
                       <em>
-                        Pour mémoire : Prélèvements sociaux (17,2 %) sur foncier / placements /
-                        RSU / BSPCE
+                        Prélèvements sociaux (17,2 %) appelés sur l’avis DGFiP (foncier / RSU)
                       </em>
                     </td>
                     <td className="num" style={{ fontWeight: 700 }}>
-                      {formatEur(result.otherIncomesSummary.socialContributions)}
+                      + {formatEur(result.otherIncomesSummary.socialContributionsDueDgfip)}
+                    </td>
+                  </tr>
+                )}
+                {result.otherIncomesSummary.socialContributionsBankWithheld > 0 && (
+                  <tr style={{ background: 'var(--surface-subtle)' }}>
+                    <td>
+                      <em>
+                        Pour mémoire : PS (17,2 %) sur placements / PV / BSPCE (souvent prélevés
+                        à la source par la banque)
+                      </em>
+                    </td>
+                    <td className="num" style={{ fontWeight: 700 }}>
+                      {formatEur(result.otherIncomesSummary.socialContributionsBankWithheld)}
                     </td>
                   </tr>
                 )}

@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
-import { OFFICIAL_FISCAL_RULES_2026, type FiscalRules } from '../shared/fiscalRules.js';
+import {
+  EMBEDDED_RULES,
+  RULES_INCOME_2026,
+  mergeRules,
+  type FiscalRules,
+} from '../shared/fiscalRules.js';
 import { calculateFrenchIncomeTax, type PayslipEntry, type TaxHouseholdInput } from '../shared/taxEngine.js';
 import { parseFrenchPayslipText } from './payslipParser.js';
 import { fetchOfficialGovUpdates } from './govUpdatesService.js';
@@ -48,7 +53,7 @@ async function loadActiveFiscalRules(): Promise<{ rules: FiscalRules; isCustom: 
   } catch {
     // Pas de fichier personnalisé -> barème officiel 2026
   }
-  return { rules: OFFICIAL_FISCAL_RULES_2026, isCustom: false };
+  return { rules: RULES_INCOME_2026, isCustom: false };
 }
 
 async function extractPdfText(buffer: Buffer): Promise<string> {
@@ -88,9 +93,9 @@ app.put('/api/fiscal-rules', async (req, res) => {
 app.delete('/api/fiscal-rules', async (_req, res) => {
   try {
     await fs.unlink(CUSTOM_RULES_PATH).catch(() => undefined);
-    res.json({ rules: OFFICIAL_FISCAL_RULES_2026, isCustom: false });
+    res.json({ rules: RULES_INCOME_2026, isCustom: false });
   } catch {
-    res.json({ rules: OFFICIAL_FISCAL_RULES_2026, isCustom: false });
+    res.json({ rules: RULES_INCOME_2026, isCustom: false });
   }
 });
 
@@ -173,8 +178,9 @@ app.post('/api/calculate', async (req, res) => {
       payslips: PayslipEntry[];
       household: TaxHouseholdInput;
     };
-    const { rules } = await loadActiveFiscalRules();
-    const result = calculateFrenchIncomeTax(payslips ?? [], household, rules);
+    const { rules, isCustom } = await loadActiveFiscalRules();
+    const available = isCustom ? mergeRules(EMBEDDED_RULES, [rules]) : EMBEDDED_RULES;
+    const result = calculateFrenchIncomeTax(payslips ?? [], household, undefined, available);
     res.json(result);
   } catch (err) {
     res.status(400).json({

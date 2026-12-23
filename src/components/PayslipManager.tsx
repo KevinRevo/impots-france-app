@@ -15,6 +15,7 @@ import {
 import type { PayslipEntry } from '../../shared/taxEngine';
 import type { ParsedTaxNotice } from '../../shared/taxNoticeParser';
 import { formatEur, formatEurExact, MONTH_LABELS_FR, parseDecimalInput } from '../utils/format';
+import { DecimalInput } from './DecimalInput';
 import {
   parsePayslipFileInBrowser,
   parseTaxNoticeFileInBrowser,
@@ -189,15 +190,26 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
     if (pendingReview.length === 0) return;
     const toAdd: PayslipEntry[] = [];
     const replaceIds: string[] = [];
+    const seenBatchKeys = new Map<string, number>();
 
     for (const item of pendingReview) {
+      const key = `${item.entry.declarant}-${item.entry.year}-${item.entry.month}`;
       const existing = findExistingDuplicate(item.entry);
       const action = item.duplicateAction ?? 'replace';
+
       if (existing) {
         if (action === 'ignore') continue;
         if (action === 'replace') replaceIds.push(existing.id);
       }
-      toAdd.push(item.entry);
+
+      // Déduplication intra-lot si 2 fichiers du même batch concernent le même mois
+      if (seenBatchKeys.has(key) && action !== 'keep_both') {
+        if (action === 'ignore') continue;
+        toAdd[seenBatchKeys.get(key)!] = item.entry;
+      } else {
+        seenBatchKeys.set(key, toAdd.length);
+        toAdd.push(item.entry);
+      }
     }
 
     if (toAdd.length > 0) {
@@ -229,7 +241,20 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
       exemptOvertime: ot,
       source: 'manual',
     };
-    onAddPayslips([entry]);
+
+    const existing = findExistingDuplicate(entry);
+    if (existing) {
+      if (
+        !window.confirm(
+          `Une fiche existe déjà pour ${entry.label} (Net imposable : ${formatEurExact(existing.netImposable)}). Voulez-vous la remplacer ?`
+        )
+      ) {
+        return;
+      }
+      onAddPayslips([entry], [existing.id]);
+    } else {
+      onAddPayslips([entry]);
+    }
   }
 
   const sorted = [...payslips].sort(
@@ -462,48 +487,35 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
 
                   <div className="field">
                     <label>Net imposable (€)</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <DecimalInput
                       className="input"
                       value={item.entry.netImposable}
-                      onChange={(e) =>
-                        updatePendingEntry(idx, {
-                          netImposable: parseDecimalInput(e.target.value),
-                        })
+                      onValueChange={(v) =>
+                        updatePendingEntry(idx, { netImposable: v ?? 0 })
                       }
                     />
                   </div>
 
                   <div className="field">
                     <label>Cumul net imposable (€)</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <DecimalInput
                       className="input"
                       placeholder="Optionnel"
-                      value={item.entry.cumulNetImposable ?? ''}
-                      onChange={(e) =>
-                        updatePendingEntry(idx, {
-                          cumulNetImposable: e.target.value.trim()
-                            ? parseDecimalInput(e.target.value)
-                            : null,
-                        })
+                      allowEmpty
+                      value={item.entry.cumulNetImposable ?? null}
+                      onValueChange={(v) =>
+                        updatePendingEntry(idx, { cumulNetImposable: v })
                       }
                     />
                   </div>
 
                   <div className="field">
                     <label>PAS prélevé (€)</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <DecimalInput
                       className="input"
                       value={item.entry.pasWithheld}
-                      onChange={(e) =>
-                        updatePendingEntry(idx, {
-                          pasWithheld: parseDecimalInput(e.target.value),
-                        })
+                      onValueChange={(v) =>
+                        updatePendingEntry(idx, { pasWithheld: v ?? 0 })
                       }
                     />
                   </div>
@@ -863,62 +875,73 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
 
         {sorted.length > 0 && (() => {
           const activeYear = sorted[sorted.length - 1].year;
-          const d1Months = new Set(
-            sorted.filter((p) => p.declarant === 1 && p.year === activeYear).map((p) => p.month)
-          );
           const shortMonths = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+          const declarantsToShow: (1 | 2)[] = isCouple ? [1, 2] : [1];
           return (
-            <div
-              style={{
-                marginBottom: '1rem',
-                padding: '0.75rem 0.9rem',
-                borderRadius: 8,
-                background: 'var(--surface-subtle)',
-                border: '1px solid var(--border)',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '0.5rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                }}
-              >
-                <span>Calendrier {activeYear} (Déclarant 1)</span>
-                <span>{d1Months.size} / 12 mois présents</span>
-              </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))',
-                  gap: '0.35rem',
-                }}
-              >
-                {shortMonths.map((label, idx) => {
-                  const present = d1Months.has(idx + 1);
-                  return (
+            <div className="stack" style={{ gap: '0.6rem', marginBottom: '1rem' }}>
+              {declarantsToShow.map((decl) => {
+                const monthsSet = new Set(
+                  sorted.filter((p) => p.declarant === decl && p.year === activeYear).map((p) => p.month)
+                );
+                return (
+                  <div
+                    key={decl}
+                    style={{
+                      padding: '0.75rem 0.9rem',
+                      borderRadius: 8,
+                      background: 'var(--surface-subtle)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
                     <div
-                      key={label}
                       style={{
-                        textAlign: 'center',
-                        padding: '0.3rem 0.25rem',
-                        borderRadius: 6,
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        background: present ? 'var(--success-soft)' : 'var(--surface)',
-                        color: present ? 'var(--success)' : 'var(--text-muted)',
-                        border: `1px solid ${present ? 'var(--success)' : 'var(--border)'}`,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: '0.5rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
                       }}
-                      title={present ? `${MONTH_LABELS_FR[idx]} ${activeYear} importé` : `${MONTH_LABELS_FR[idx]} ${activeYear} manquant`}
                     >
-                      {label}
+                      <span>Calendrier {activeYear} (Déclarant {decl})</span>
+                      <span>{monthsSet.size} / 12 mois présents</span>
                     </div>
-                  );
-                })}
-              </div>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))',
+                        gap: '0.35rem',
+                      }}
+                    >
+                      {shortMonths.map((label, idx) => {
+                        const present = monthsSet.has(idx + 1);
+                        return (
+                          <div
+                            key={label}
+                            style={{
+                              textAlign: 'center',
+                              padding: '0.3rem 0.25rem',
+                              borderRadius: 6,
+                              fontSize: '0.76rem',
+                              fontWeight: 700,
+                              background: present ? 'var(--success-soft)' : 'var(--surface)',
+                              color: present ? 'var(--success)' : 'var(--text-muted)',
+                              border: `1px solid ${present ? 'var(--success)' : 'var(--border)'}`,
+                            }}
+                            title={
+                              present
+                                ? `${MONTH_LABELS_FR[idx]} ${activeYear} importé`
+                                : `${MONTH_LABELS_FR[idx]} ${activeYear} manquant`
+                            }
+                          >
+                            {label}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           );
         })()}
@@ -973,61 +996,44 @@ export const PayslipManager: React.FC<PayslipManagerProps> = ({
                       </td>
                     )}
                     <td className="num">
-                      <input
-                        type="text"
-                        inputMode="decimal"
+                      <DecimalInput
                         aria-label={`Net imposable ${p.label}`}
                         className="inline-num-input"
                         value={p.netImposable}
-                        onChange={(e) =>
-                          onUpdatePayslip(p.id, {
-                            netImposable: parseDecimalInput(e.target.value),
-                          })
+                        onValueChange={(v) =>
+                          onUpdatePayslip(p.id, { netImposable: v ?? 0 })
                         }
                       />
                     </td>
                     <td className="num">
-                      <input
-                        type="text"
-                        inputMode="decimal"
+                      <DecimalInput
                         aria-label={`Cumul net imposable ${p.label}`}
                         className="inline-num-input"
                         placeholder="—"
-                        value={p.cumulNetImposable ?? ''}
-                        onChange={(e) =>
-                          onUpdatePayslip(p.id, {
-                            cumulNetImposable: e.target.value.trim()
-                              ? parseDecimalInput(e.target.value)
-                              : null,
-                          })
+                        allowEmpty
+                        value={p.cumulNetImposable ?? null}
+                        onValueChange={(v) =>
+                          onUpdatePayslip(p.id, { cumulNetImposable: v })
                         }
                       />
                     </td>
                     <td className="num">
-                      <input
-                        type="text"
-                        inputMode="decimal"
+                      <DecimalInput
                         aria-label={`PAS prélevé ${p.label}`}
                         className="inline-num-input"
                         value={p.pasWithheld}
-                        onChange={(e) =>
-                          onUpdatePayslip(p.id, {
-                            pasWithheld: parseDecimalInput(e.target.value),
-                          })
+                        onValueChange={(v) =>
+                          onUpdatePayslip(p.id, { pasWithheld: v ?? 0 })
                         }
                       />
                     </td>
                     <td className="num">
-                      <input
-                        type="text"
-                        inputMode="decimal"
+                      <DecimalInput
                         aria-label={`Heures sup exonérées ${p.label}`}
                         className="inline-num-input"
                         value={p.exemptOvertime}
-                        onChange={(e) =>
-                          onUpdatePayslip(p.id, {
-                            exemptOvertime: parseDecimalInput(e.target.value),
-                          })
+                        onValueChange={(v) =>
+                          onUpdatePayslip(p.id, { exemptOvertime: v ?? 0 })
                         }
                       />
                     </td>

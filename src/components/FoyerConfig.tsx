@@ -9,6 +9,7 @@ import type {
 } from '../../shared/taxEngine';
 import { calculateMileageCost } from '../../shared/taxEngine';
 import { formatEur, parseDecimalInput } from '../utils/format';
+import { DecimalInput } from './DecimalInput';
 
 interface FoyerConfigProps {
   household: TaxHouseholdInput;
@@ -612,16 +613,12 @@ export const FoyerConfig: React.FC<FoyerConfigProps> = ({
           </div>
           <div className="field">
             <label htmlFor="d1-meal-cost">Surcoût repas déductible (€)</label>
-            <input
+            <DecimalInput
               id="d1-meal-cost"
-              type="text"
-              inputMode="decimal"
               className="input"
               value={household.declarant1RealExpenses.mealUnitCost}
-              onChange={(e) =>
-                updateRealExpenses(1, {
-                  mealUnitCost: Math.max(0, parseDecimalInput(e.target.value)),
-                })
+              onValueChange={(v) =>
+                updateRealExpenses(1, { mealUnitCost: Math.max(0, v ?? 0) })
               }
             />
           </div>
@@ -767,16 +764,12 @@ export const FoyerConfig: React.FC<FoyerConfigProps> = ({
               </div>
               <div className="field">
                 <label htmlFor="d2-meal-cost">Surcoût repas (€) (D2)</label>
-                <input
+                <DecimalInput
                   id="d2-meal-cost"
-                  type="text"
-                  inputMode="decimal"
                   className="input"
                   value={household.declarant2RealExpenses.mealUnitCost}
-                  onChange={(e) =>
-                    updateRealExpenses(2, {
-                      mealUnitCost: Math.max(0, parseDecimalInput(e.target.value)),
-                    })
+                  onValueChange={(v) =>
+                    updateRealExpenses(2, { mealUnitCost: Math.max(0, v ?? 0) })
                   }
                 />
               </div>
@@ -858,20 +851,13 @@ export const FoyerConfig: React.FC<FoyerConfigProps> = ({
               </div>
               <div className="field">
                 <label htmlFor="per-ceil">Plafond PER disponible (avis précédent) (€)</label>
-                <input
+                <DecimalInput
                   id="per-ceil"
-                  type="text"
-                  inputMode="decimal"
                   className="input"
                   placeholder="Auto (10 % salaires)"
-                  value={household.perAvailableCeiling ?? ''}
-                  onChange={(e) =>
-                    onChange({
-                      perAvailableCeiling: e.target.value.trim()
-                        ? parseDecimalInput(e.target.value)
-                        : null,
-                    })
-                  }
+                  allowEmpty
+                  value={household.perAvailableCeiling ?? null}
+                  onValueChange={(v) => onChange({ perAvailableCeiling: v })}
                 />
               </div>
             </div>

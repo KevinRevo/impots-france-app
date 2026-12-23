@@ -384,11 +384,33 @@ describe('Moteur fiscal français — cas de référence (vérifiés OpenFisca /
     expect(res.otherIncomesSummary.rsuTaxable).toBe(10000);
     expect(res.otherIncomesSummary.bspcePfuIr).toBe(1280);
     expect(res.otherIncomesSummary.deductibleCsgAmount).toBe(476); // 6,8 % de 7 000 €
-    // PS 17,2 % sur 7 000 (foncier) + 8 000 (PV) + 20 000 (RSU) + 10 000 (BSPCE) = 45 000 * 0,172 = 7 740 €
+    // PS 17,2 % sur 7 000 (foncier) + 20 000 (RSU) = 27 000 -> 4 644 € appelés par la DGFiP
+    // PS 17,2 % sur 8 000 (PV) + 10 000 (BSPCE) = 18 000 -> 3 096 € côté placements/banque
+    expect(res.otherIncomesSummary.socialContributionsDueDgfip).toBe(4644);
+    expect(res.otherIncomesSummary.socialContributionsBankWithheld).toBe(3096);
     expect(res.otherIncomesSummary.socialContributions).toBe(7740);
     expect(res.declarationBoxes.some((b) => b.code === '8UU / 3916')).toBe(true);
     expect(res.declarationBoxes.some((b) => b.code === '3VG')).toBe(true);
     expect(res.declarationBoxes.some((b) => b.code === '1TZ / 1TT')).toBe(true);
     expect(res.declarationBoxes.some((b) => b.code === '3SJ')).toBe(true);
+  });
+
+  it('ne mélange jamais les fiches de paie de deux années fiscales différentes (B3)', () => {
+    const mixed = [
+      makeDecemberPayslip(1, 30000, 2000, 2025),
+      makeDecemberPayslip(1, 50000, 5000, 2026),
+    ];
+
+    const res2025 = calculateFrenchIncomeTax(
+      mixed,
+      makeBaseHousehold({ incomeYearMode: 2025 })
+    );
+    const res2026 = calculateFrenchIncomeTax(
+      mixed,
+      makeBaseHousehold({ incomeYearMode: 2026 })
+    );
+
+    expect(res2025.declarant1.annualNetImposable).toBe(30000);
+    expect(res2026.declarant1.annualNetImposable).toBe(50000);
   });
 });
