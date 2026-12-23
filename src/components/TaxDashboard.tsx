@@ -163,9 +163,14 @@ export const TaxDashboard: React.FC<TaxDashboardProps> = ({
             <Scale size={14} /> {result.parts} part{result.parts > 1 ? 's' : ''} • TMI{' '}
             {result.tmi} %
           </span>
-          {result.declarant1.usedProjection && (
-            <span className="pill pill-warning">
-              <TrendingUp size={14} /> {result.declarant1.projectionMethod}
+          {hasPayslips && (
+            <span className={`pill ${result.declarant1.usedProjection ? 'pill-warning' : 'pill-success'}`}>
+              {result.declarant1.usedProjection ? (
+                <TrendingUp size={14} />
+              ) : (
+                <CheckCircle2 size={14} />
+              )}{' '}
+              {result.declarant1.projectionMethod}
             </span>
           )}
         </div>

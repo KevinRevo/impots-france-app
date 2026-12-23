@@ -463,8 +463,8 @@ function summarizeDeclarantPayslips(
       annualExemptOvertime = sumOt;
       projectionMethod = 'Cumul annuel officiel de décembre';
     } else if (projectionMode === 'cumul_plus_remaining' && mine.length < 12) {
-      const remainingMonths = Math.max(0, 12 - latest.month);
-      if (hasLatestCumul && latest.month >= 1 && remainingMonths > 0) {
+      if (hasLatestCumul && latest.month >= 1 && latest.month < 12) {
+        const remainingMonths = 12 - latest.month;
         const basePasSoFar =
           (latest.cumulPasWithheld ?? 0) > 0 ? latest.cumulPasWithheld! : sumPas;
         annualSalaryOnly = latest.cumulNetImposable! + latest.netImposable * remainingMonths;
@@ -473,11 +473,17 @@ function summarizeDeclarantPayslips(
         usedProjection = true;
         projectionMethod = `Cumul acquis (fin mois ${latest.month}) + ${remainingMonths} mois au salaire courant`;
       } else {
-        annualSalaryOnly = (sumNet / mine.length) * 12;
-        annualPasWithheld = (sumPas / mine.length) * 12;
-        annualExemptOvertime = (sumOt / mine.length) * 12;
-        usedProjection = true;
-        projectionMethod = `Projection sur 12 mois (moyenne de ${mine.length} fiche${mine.length > 1 ? 's' : ''})`;
+        // Même sans cumul sur la dernière fiche (ex. mois ajouté manuellement), on ne lisse pas les primes passées :
+        // on garde la somme acquise + les mois restants au salaire du dernier mois.
+        const remainingMonths = Math.max(0, 12 - mine.length);
+        annualSalaryOnly = sumNet + latest.netImposable * remainingMonths;
+        annualPasWithheld = sumPas + latest.pasWithheld * remainingMonths;
+        annualExemptOvertime = sumOt + latest.exemptOvertime * remainingMonths;
+        usedProjection = remainingMonths > 0;
+        projectionMethod =
+          remainingMonths > 0
+            ? `Somme de ${mine.length} fiches + ${remainingMonths} mois au salaire courant`
+            : `Somme exacte de ${mine.length} fiches`;
       }
     } else if (projectionMode === 'annualize_12_months' && mine.length < 12) {
       if (hasLatestCumul && latest.month >= 1) {

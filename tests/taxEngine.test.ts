@@ -413,4 +413,68 @@ describe('Moteur fiscal français — cas de référence (vérifiés OpenFisca /
     expect(res2025.declarant1.annualNetImposable).toBe(30000);
     expect(res2026.declarant1.annualNetImposable).toBe(50000);
   });
+
+  it('ne lisse pas une prime passée lorsqu’un mois manuel sans cumul (ex. novembre) est ajouté après 10 PDF', () => {
+    const tenMonthsWithBonus: PayslipEntry[] = [
+      {
+        id: 'm1',
+        declarant: 1,
+        month: 1,
+        year: 2026,
+        label: 'Janvier 2026',
+        grossSalary: 50000,
+        netImposable: 43403.44,
+        cumulNetImposable: null,
+        pasWithheld: 4470.55,
+        cumulPasWithheld: null,
+        pasRate: 10.3,
+        netPaid: 38000,
+        exemptOvertime: 0,
+        source: 'pdf',
+      },
+      ...Array.from({ length: 9 }, (_, i) => ({
+        id: `m${i + 2}`,
+        declarant: 1 as const,
+        month: i + 2,
+        year: 2026,
+        label: `Mois ${i + 2} 2026`,
+        grossSalary: 4000,
+        netImposable: 3320,
+        cumulNetImposable: 43403.44 + (i + 1) * 3320,
+        pasWithheld: 617,
+        cumulPasWithheld: 4470.55 + (i + 1) * 617,
+        pasRate: 18.6,
+        netPaid: 2700,
+        exemptOvertime: 0,
+        source: 'pdf' as const,
+      })),
+    ];
+
+    const manualNov: PayslipEntry = {
+      id: 'm11',
+      declarant: 1,
+      month: 11,
+      year: 2026,
+      label: 'Novembre 2026',
+      grossSalary: 4000,
+      netImposable: 3318.26,
+      cumulNetImposable: null,
+      pasWithheld: 617.2,
+      cumulPasWithheld: null,
+      pasRate: 18.6,
+      netPaid: 2701,
+      exemptOvertime: 0,
+      source: 'manual',
+    };
+
+    const res11 = calculateFrenchIncomeTax(
+      [...tenMonthsWithBonus, manualNov],
+      makeBaseHousehold({ projectionMode: 'cumul_plus_remaining' }),
+      RULES_INCOME_2026
+    );
+
+    // Somme 11 mois (43403.44 + 9*3320 + 3318.26 = 76601.70) + 1 mois restant à 3318.26 = 79919.96 -> 79920 €
+    expect(res11.declarant1.annualNetImposable).toBe(79920);
+    expect(res11.declarant1.usedProjection).toBe(true);
+  });
 });
