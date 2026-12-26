@@ -1,0 +1,310 @@
+{
+  "id": "revenus-2025",
+  "label": "Revenus 2025 — déclaration 2026 (Loi de finances pour 2026)",
+  "incomeYear": 2025,
+  "declarationYear": 2026,
+  "status": "officiel",
+  "statusNote": "Paramètres contrôlés avec OpenFisca-France, le moteur open source de la législation socio-fiscale publié par l’État.",
+  "legalSource": "Code général des impôts, art. 193 à 200 — Loi de finances pour 2026",
+  "lastUpdated": "2026-12-22",
+  "sources": [
+    {
+      "label": "Service-public.fr — Barème de l’impôt sur le revenu",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1419"
+    },
+    {
+      "label": "Service-public.fr — Calcul de l’impôt (décote, plafonnement)",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F34328"
+    },
+    {
+      "label": "Service-public.fr — Frais professionnels : forfait 10 % ou frais réels",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1989"
+    },
+    {
+      "label": "BOFiP — IR, détermination de l’impôt brut",
+      "url": "https://bofip.impots.gouv.fr/bofip/2491-PGP.html"
+    },
+    {
+      "label": "OpenFisca-France — moteur open source de la législation (API publique)",
+      "url": "https://api.fr.openfisca.org/latest/parameters"
+    }
+  ],
+  "brackets": [
+    {
+      "min": 0,
+      "max": 11600,
+      "rate": 0
+    },
+    {
+      "min": 11600,
+      "max": 29579,
+      "rate": 0.11
+    },
+    {
+      "min": 29579,
+      "max": 84577,
+      "rate": 0.3
+    },
+    {
+      "min": 84577,
+      "max": 181917,
+      "rate": 0.41
+    },
+    {
+      "min": 181917,
+      "max": null,
+      "rate": 0.45
+    }
+  ],
+  "abattement10": {
+    "rate": 0.1,
+    "minPerPerson": 509,
+    "maxPerPerson": 14555
+  },
+  "pensionAbattement": {
+    "rate": 0.1,
+    "minPerPensioner": 454,
+    "maxPerHousehold": 4439
+  },
+  "quotientFamilial": {
+    "capPerHalfPart": 1807,
+    "singleParentFirstFullPartCap": 4262,
+    "caseLCap": 1079,
+    "invalidityComplementaryReduction": 1801,
+    "widowComplementaryReduction": 2011
+  },
+  "decote": {
+    "singleBase": 897,
+    "coupleBase": 1483,
+    "rate": 0.4525
+  },
+  "creditsAndReductions": {
+    "colucheRate": 0.75,
+    "colucheCap": 2000,
+    "generalDonationRate": 0.66,
+    "generalDonationIncomeCapRate": 0.2,
+    "homeEmploymentRate": 0.5,
+    "homeEmploymentBaseCap": 12000,
+    "homeEmploymentExtraPerChild": 1500,
+    "homeEmploymentMaxCap": 15000,
+    "childcareRate": 0.5,
+    "childcareCapPerChild": 3500,
+    "unionDuesRate": 0.66,
+    "unionDuesIncomeCapRate": 0.01,
+    "schoolCollege": 61,
+    "schoolLycee": 153,
+    "schoolSuperieur": 183,
+    "globalNichesCap": 10000,
+    "advanceRate": 0.6
+  },
+  "exemptOvertimeCap": 7500,
+  "recovery": {
+    "minBeforeCredits": 61,
+    "minAfterCredits": 12,
+    "minRefund": 8
+  },
+  "installmentThreshold": 300,
+  "cehr": {
+    "singleBand1": 250000,
+    "singleBand2": 500000,
+    "coupleBand1": 500000,
+    "coupleBand2": 1000000,
+    "rate1": 0.03,
+    "rate2": 0.04
+  },
+  "cdhr": {
+    "enabled": true,
+    "singleThreshold": 250000,
+    "coupleThreshold": 500000,
+    "rate": 0.2,
+    "decoteSingleCeiling": 330000,
+    "decoteCoupleCeiling": 660000,
+    "decoteRate": 0.825,
+    "coupleMajoration": 12500,
+    "dependentMajoration": 1500
+  },
+  "microFoncier": {
+    "ceiling": 15000,
+    "abattementRate": 0.3
+  },
+  "capitalIncome": {
+    "pfuIrRate": 0.128,
+    "socialContributionsRate": 0.172,
+    "deductibleCsgRate": 0.068,
+    "dividendAbattementRate": 0.4,
+    "rsuAbattementRate": 0.5,
+    "rsuAbattementCap": 300000
+  },
+  "microEnterprise": {
+    "bicVenteRate": 0.71,
+    "bicServicesRate": 0.5,
+    "bncRate": 0.34,
+    "minAbattement": 305
+  },
+  "electricVehicleBonusRate": 0.2,
+  "telework": {
+    "dailyAllowance": 2.7,
+    "annualCap": 626.4
+  },
+  "perDefaultCeilingMin": 4637,
+  "mileageScaleCar": {
+    "3": [
+      {
+        "maxKm": 5000,
+        "factor": 0.529,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.316,
+        "fixed": 1065
+      },
+      {
+        "maxKm": null,
+        "factor": 0.37,
+        "fixed": 0
+      }
+    ],
+    "4": [
+      {
+        "maxKm": 5000,
+        "factor": 0.606,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.34,
+        "fixed": 1330
+      },
+      {
+        "maxKm": null,
+        "factor": 0.407,
+        "fixed": 0
+      }
+    ],
+    "5": [
+      {
+        "maxKm": 5000,
+        "factor": 0.636,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.357,
+        "fixed": 1395
+      },
+      {
+        "maxKm": null,
+        "factor": 0.427,
+        "fixed": 0
+      }
+    ],
+    "6": [
+      {
+        "maxKm": 5000,
+        "factor": 0.665,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.374,
+        "fixed": 1457
+      },
+      {
+        "maxKm": null,
+        "factor": 0.447,
+        "fixed": 0
+      }
+    ],
+    "7": [
+      {
+        "maxKm": 5000,
+        "factor": 0.697,
+        "fixed": 0
+      },
+      {
+        "maxKm": 20000,
+        "factor": 0.394,
+        "fixed": 1515
+      },
+      {
+        "maxKm": null,
+        "factor": 0.47,
+        "fixed": 0
+      }
+    ]
+  },
+  "keyChanges": [
+    {
+      "title": "Barème revalorisé de 0,9 %",
+      "detail": "Tranches : 0 % jusqu’à 11 600 €, 11 % jusqu’à 29 579 €, 30 % jusqu’à 84 577 €, 41 % jusqu’à 181 917 €, 45 % au-delà (pour une part).",
+      "impactCase": "Calcul automatique",
+      "category": "bareme",
+      "source": {
+        "label": "Service-public.fr — Barème de l’impôt sur le revenu",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1419"
+      }
+    },
+    {
+      "title": "Décote et quotient familial",
+      "detail": "Décote : 897 € − 45,25 % de l’impôt (personne seule) ou 1 483 € − 45,25 % (couple). Plafond de 1 807 € par demi-part (4 262 € pour la première part d’un parent isolé, 1 079 € pour la case L).",
+      "impactCase": "Parts / Case T / Case L",
+      "category": "bareme",
+      "source": {
+        "label": "Service-public.fr — Calcul de l’impôt (décote, plafonnement)",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F34328"
+      }
+    },
+    {
+      "title": "Abattement de 10 % maintenu",
+      "detail": "Salaires : minimum 509 €, maximum 14 555 € par personne. Retraites : minimum 454 € par retraité, maximum 4 439 € par foyer.",
+      "impactCase": "1AJ / 1AK / 1AS",
+      "category": "abattement",
+      "source": {
+        "label": "Service-public.fr — Frais professionnels : forfait 10 % ou frais réels",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1989"
+      }
+    },
+    {
+      "title": "Dons « Coluche » : 75 % jusqu’à 2 000 €",
+      "detail": "Les dons aux organismes d’aide aux personnes en difficulté ouvrent droit à 75 % de réduction jusqu’à 2 000 € versés, puis 66 % au-delà (limite de 20 % du revenu imposable).",
+      "impactCase": "7UD / 7UF",
+      "category": "reduction",
+      "source": {
+        "label": "Service-public.fr — Dons aux associations (réduction d’impôt)",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F426"
+      }
+    },
+    {
+      "title": "CDHR : impôt minimal de 20 % pour les très hauts revenus",
+      "detail": "Concerne les revenus de référence supérieurs à 250 000 € (personne seule) ou 500 000 € (couple), avec une décote jusqu’à 330 000 € / 660 000 €.",
+      "impactCase": "Revenu > 250 k€ / 500 k€",
+      "category": "hauts-revenus",
+      "source": {
+        "label": "OpenFisca-France — moteur open source de la législation (API publique)",
+        "url": "https://api.fr.openfisca.org/latest/parameters"
+      }
+    }
+  ],
+  "verification": {
+    "provider": "OpenFisca-France",
+    "checkedAt": "2026-12-26T13:57:02.818Z",
+    "openfiscaPeriod": "2025-01-01",
+    "matched": [
+      "Barème progressif",
+      "Décote personne seule",
+      "Décote couple",
+      "Taux de décote",
+      "Plafond demi-part",
+      "Plafond parent isolé (case T)",
+      "Plafond case L",
+      "Réduction complémentaire invalidité",
+      "Réduction complémentaire veuf",
+      "Plafond dons Coluche",
+      "Seuil 61 €",
+      "Seuil 12 €"
+    ],
+    "differences": [],
+    "notCovered": []
+  }
+}
