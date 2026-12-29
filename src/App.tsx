@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
   Calculator,
   ClipboardCheck,
   FileSpreadsheet,
@@ -33,9 +34,10 @@ import {
   type GovUpdatesResponse,
 } from './components/GovUpdatesPanel';
 import { LegalPrivacyModal } from './components/LegalPrivacyModal';
+import { SalarySimulator } from './components/SalarySimulator';
 import { createDemoPayslips, DEFAULT_HOUSEHOLD } from './utils/format';
 
-type TabId = 'dashboard' | 'payslips' | 'foyer' | 'declaration' | 'updates';
+type TabId = 'dashboard' | 'payslips' | 'salary' | 'foyer' | 'declaration' | 'updates';
 
 const STORAGE_KEYS = {
   payslips: 'impots_fr_payslips_v1',
@@ -571,6 +573,15 @@ export const App: React.FC = () => {
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'salary'}
+            className={`nav-tab ${activeTab === 'salary' ? 'active' : ''}`}
+            onClick={() => setActiveTab('salary')}
+          >
+            <ArrowLeftRight size={16} /> Brut ↔ Net
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'foyer'}
             className={`nav-tab ${activeTab === 'foyer' ? 'active' : ''}`}
             onClick={() => setActiveTab('foyer')}
@@ -665,6 +676,30 @@ export const App: React.FC = () => {
             onSwitchYear={(year) =>
               setHousehold((prev) => ({ ...prev, incomeYearMode: year }))
             }
+          />
+        )}
+
+        {activeTab === 'salary' && (
+          <SalarySimulator
+            household={household}
+            rules={effectiveRules}
+            activeIncomeYear={targetIncomeYear}
+            onInjectIntoPayslips={(entries) => {
+              const existingForYear = payslips.filter((p) => p.year === targetIncomeYear);
+              if (
+                existingForYear.length > 0 &&
+                !window.confirm(
+                  `Remplacer vos ${existingForYear.length} fiche(s) de ${targetIncomeYear} par cette simulation (12 mois) ? Les autres années sont conservées.`
+                )
+              ) {
+                return;
+              }
+              setPayslips((prev) => [
+                ...prev.filter((p) => p.year !== targetIncomeYear),
+                ...entries,
+              ]);
+              setActiveTab('dashboard');
+            }}
           />
         )}
 

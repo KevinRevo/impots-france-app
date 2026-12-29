@@ -76,6 +76,10 @@ async function main() {
     await page.getByRole('tab', { name: /Fiches de paie \(12\)/i }).click();
     await page.waitForSelector('text=Calendrier 2026', { timeout: 10_000 });
 
+    // Vérifier l'onglet Brut ↔ Net
+    await page.getByRole('tab', { name: /Brut/i }).click();
+    await page.waitForSelector('text=Convertisseur Brut', { timeout: 10_000 });
+
     // Vérifier l'onglet Aide Déclaration 2042
     await page.getByRole('tab', { name: /Aide Déclaration 2042/i }).click();
     await page.waitForSelector('text=1AJ', { timeout: 10_000 });
